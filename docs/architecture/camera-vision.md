@@ -148,3 +148,12 @@ after 30 s; each write is logged to cluster-diagnostics as `camera_guide_lines`.
 Checked on the car 2026-12-12 19:05 (P): camera in use → hidden; 360° screen opened as root → shown after 0.8 s; screen
 closed → hidden after 1.5 s. Not yet seen: a real reverse manoeuvre (lines should be back ~1 s after the screen opens),
 and the release build (R8 keep rule untested).
+
+### Night shadows never darker than the camera (2026-12-12, owner: "too dark in low light")
+
+On the owner's 2026-12-12 night recordings the de-bloom + SCI pulled dark areas well below the camera's own picture
+(25th percentile luma 52 → 31 and 45 → 24 of 255). The SCI gain is now floored at 1 for dark pixels and fades back to
+the full effect between luma 0.25 and 0.5: `gn = max(gn, mix(1, gn, smoothstep(0.25, 0.5, y)))`. Result on the car's
+GPU (same frames): 25th percentile back to the camera's (52, 46, 51, 47), mean a little above it, glare reduction and
+sharpening kept, GPU time unchanged. `DOCS/handoff/camera-night-shadow-floor.jpg` (as is | before | fixed). Installed
+2026-12-12 19:50 in P.

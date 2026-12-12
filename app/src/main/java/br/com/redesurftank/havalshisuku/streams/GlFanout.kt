@@ -1409,7 +1409,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
                 "  if (uSci > 0.5) {" +
                 "   vec3 bc = clamp(c * (yd / y), 0.0, 1.0);" +
                 "   vec3 r = clamp(bc / sciIllum(vUv, bc), 0.0, 1.0);" +
-                "   c = clamp(c * mix(day, luma(r) / y, uNight), 0.0, 1.0);" +
+                // Shadows never end up darker than the camera's own picture (owner 2026-12-12: too dark in low
+                // light); the de-bloom keeps working where it matters, in the brighter glow.
+                "   float gn = luma(r) / y; gn = max(gn, mix(1.0, gn, smoothstep(0.25, 0.5, y)));" +
+                "   c = clamp(c * mix(day, gn, uNight), 0.0, 1.0);" +
                 "  } else if (uNight <= 0.0) {" +
                 "   c = clamp(c * day, 0.0, 1.0);" +
                 "  } else {" +

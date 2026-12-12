@@ -1779,3 +1779,8 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - **Next:** end a Waze route and a Maps route and check that the map closes.
 - **Risk:** if CarPlay keeps the navigation state on after a Maps route ends, the map would stay open longer than before.
 - **D0 black (cause unknown):** the OEM decoder was stuck; recovery steps in the same document. If it returns, capture logcat before restarting anything.
+
+## 2026-12-12 — Night shadow floor
+
+- File: `streams/GlFanout.kt` (one line in the SCI branch); docs + `DOCS/handoff/camera-night-shadow-floor.jpg`.
+- Note: Impulse restarted twice at 19:49 before this install (not this session); another session's build may have been replaced.
