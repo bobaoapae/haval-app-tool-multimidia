@@ -82,6 +82,11 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "disableAvmCarStopped",
             "Desativar camera AVM quando o carro está parado"
     ),
+    /** [CameraView] key; "default" leaves the car's own view. Applied by CameraViewSelector. */
+    AVM_DEFAULT_VIEW(
+            "avmDefaultView",
+            "Vista da câmera 360° ao abrir (não vale na marcha à ré)"
+    ),
     // ===== Câmera: realce noturno e detecção (CameraVision; ambos desligados por padrão) =====
     CAMERA_ENHANCE("cameraEnhance", "Realçar imagem da câmera no escuro (brilho, contraste e ofuscamento)"),
     CAMERA_DETECT("cameraDetect", "Destacar pessoas, animais e veículos na câmera de ré"),

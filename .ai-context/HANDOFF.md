@@ -1,3 +1,24 @@
+# 360° camera view on open — 2026-12-12 (built, on the car, NOT committed)
+
+- What: general setting "Vista da câmera 360° ao abrir" (Segurança; pref `avmDefaultView`) + per-wheel-button view for "Abrir a camera sem interrupções" (picking that action pops up the view list; prefs `steeringAvmView_b<1|2>_<short|double|long>`; "Padrão" = use the general setting). Never in R; side-by-side released (soft switch 0) on close or R.
+- Files: `models/CameraView.kt`, `managers/CameraViewSelector.kt`, `managers/CameraViewTool.java` (root, app_process via telnet), hooks in `ServiceManager.java` (data-change gear + preview_status, OPEN_AVM_ONCE), `SharedPreferencesKeys.kt` (AVM_DEFAULT_VIEW), `BasicSettingsScreen.kt` (selector + dialog + 6 `avmViewPrefKey`s), `ThemeBridgeImpl.kt` (TRIGGER_AVM_CAMERA bug fix: `.key`, button 0), test `CameraViewTest.kt`.
+- Validated: `:app:testDebugUnitTest --tests CameraViewTest` 7/7, `:app:assembleDebug` OK; installed 19:55 on the car. On car (stopped, P): theme TRIGGER_AVM_CAMERA now opens the camera; with `avmDefaultView=sides` the open applied side-by-side 1.3 s after open (readback 20, event `camera_view ok=true`); close → `soft 0` released; helper direct: side-by-side→front 9, right 12, sides 20, `sel 9` refused.
+- Not validated: the Settings UI and pop-up on the car screen; a real wheel press with a per-button view; reverse gear path; which side 3/4 really is (labels "esquerda"/"direita" inferred). The installed build predates the `reason` label fix (compiled only).
+- Car state left: `avmDefaultView=sides` set by hand in haval_prefs (owner's requested behaviour; change in Settings).
+- Trap: editing haval_prefs.xml by hand — Impulse respawns seconds after `am force-stop` and writes its old in-memory map back. Edit, then `kill -9` the pid in the same command.
+
+# Camera view control investigation — 2026-12-11
+
+- Owner reports an unreleased AutoPanel feature: 4-camera mosaic (views switched ~200 ms apart, each tile labelled with its age) + a bar button for one view. Method unknown; lead = `tsh.reg` ExecCmd. See project memory `project-avm-view-control`.
+
+- Question: can Android choose the 360° camera view? **Yes (proven 2026-12-11 18:20, car in P):** write VHAL `HUT6_SGL_VIEW_SEL` (557854845 / 0x2140307d) while the 360° screen is open: 1 = front, 2 = rear, 3/4 = the two sides; readback `HAP_FD2_SIGVIEWINDCN` becomes 9/10/11/12. Values 5–11, 15 and 0 were ignored in that layout. With the screen closed it does nothing. Write path: root `app_process` tool → `car_service` `ICarProperty.setProperty` (scratch prototype `AvmView`, not in the repo).
+- **Side-by-side view (2026-12-12):** `HUT6_VIEW_SOFTSWITCHCMD` (557854773) = 1 shows both side cameras (readback 20); 0 goes back. `SEL=20` and `sys.avm.view_mode_state` 8–24 do not work.
+- Impulse bug found, not fixed: theme bridge `TRIGGER_AVM_CAMERA` passes `OPEN_AVM_ONCE.name` but `SteeringWheelCustomActionType.fromKey` wants `open_avm_once`, so it does nothing. A direct IVC open is closed by Impulse in 0.2 s while stopped when `disableAvmCarStopped` is on.
+- Full command inventory (view, open/close, display, touch frame, host `ExecCmd` numbers, do-not-call list): `docs/avm-camera-commands.md`.
+- Not done: which side is 3 vs 4; switching speed (the 200 ms mosaic); values 5–11 from other layouts; touch frame `HUT32_*` untested; nothing wired into Impulse. No code changed.
+- Earlier dead ends: `sys.avm.view_mode_state`, `preview_mode_state`, `radar_view_mode`, `sys.rvc.view_mode` 0..7 (2026-11-05) and `input keyevent` 768-775 (2026-12-11) do nothing. `HUT17_AVMSWTREQ` is probably an amplifier-frame audio signal.
+- Trap: the cluster went black during the sweep because another session reinstalled Impulse at 18:21 (`app_start` in cluster-diagnostics), not because of the camera.
+
 # Theme study handoff — 2026-10-12
 
 ## Scope

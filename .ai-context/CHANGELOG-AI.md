@@ -26,6 +26,19 @@
 - Validated: `:app:testDebugUnitTest --tests '*CameraVisionMathTest*'` 12/12, `:app:assembleDebug` OK; car GPU harness on 2 night + 2 day frames; GPU time measured (night ≈ 22–25 ms of 33). Installed 2026-12-12 13:41 in P, no Impulse crash.
 - Not verified: live at night or on a dull day.
 
+## 2026-12-12 — 360° camera view on open (setting + wheel-button view)
+
+- New `CameraView` (models), `CameraViewSelector` + root helper `CameraViewTool` (managers): when `sys.avm.preview_status` → 1, apply the wheel button's view or the general setting (`avmDefaultView`); front/rear/left/right via `HUT6_SGL_VIEW_SEL`, side-by-side via `HUT6_VIEW_SOFTSWITCHCMD`=1. Not in R; side-by-side released on close / R.
+- Settings: "Vista da câmera 360° ao abrir" (Segurança); picking "Abrir a camera sem interrupções" for a wheel button pops up the view choice.
+- Fix: theme bridge `TRIGGER_AVM_CAMERA` passed the enum name, so it never opened the camera; now passes the key (button 0 = general view).
+- Tests: `CameraViewTest`. Car validation: see HANDOFF.
+
+## 2026-12-12 — 360° camera view select (investigation, no code)
+
+- Added `docs/avm-camera-commands.md`: every camera command found, with access path and test status.
+- Car test 2026-12-11, in P: VHAL `HUT6_SGL_VIEW_SEL` 1/2/3/4 switches the open 360° screen to front/rear/side/side (cluster screenshots + `HAP_FD2_SIGVIEWINDCN` readback 9–12). Closed screen: no effect. Key codes 768–775: no effect.
+- Not tested: side mapping, switch speed, touch frame. No app build or install by this task.
+
 # Engineering changes — 2026-10-12
 
 - Added Starlight development study from aligned-numeral revision 10

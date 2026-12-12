@@ -57,6 +57,7 @@ import br.com.redesurftank.App;
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger;
 import br.com.redesurftank.havalshisuku.listeners.IDataChanged;
 import br.com.redesurftank.havalshisuku.listeners.IServiceManagerEvent;
+import br.com.redesurftank.havalshisuku.models.CameraView;
 import br.com.redesurftank.havalshisuku.models.CarConstants;
 import br.com.redesurftank.havalshisuku.models.CarInfo;
 import br.com.redesurftank.havalshisuku.models.ClusterKey;
@@ -1751,6 +1752,9 @@ public class ServiceManager {
                 try {
                     if (getData(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue()).equals("0")) {
                         delayNextAVM = true;
+                        // The view this button asks for (DEFAULT = the general setting), applied once open.
+                        CameraViewSelector.requestForNextOpen(CameraView.fromKey(sharedPreferences.getString(
+                                CameraView.slotPrefKey(button, tapType), CameraView.DEFAULT.getKey())));
                         dvr.setAVM(1);
                         Log.w(TAG, "Camera AVM temporarily triggered");
                         if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
@@ -2690,7 +2694,11 @@ public class ServiceManager {
             return;
         }
         try {
+            if (key.equals(CarConstants.CAR_BASIC_GEAR_STATUS.getValue())) {
+                CameraViewSelector.onGear(value);
+            }
             if (key.equals(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue())) {
+                CameraViewSelector.onAvmPreviewStatus(value);
                 if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
                     Log.w(TAG, "Skipping projection guard for AVM_PREVIEW_STATUS_" + value + " because Android Auto is active on D3");
                     if (value.equals("1")) {

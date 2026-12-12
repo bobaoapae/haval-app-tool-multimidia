@@ -146,9 +146,11 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         when (action) {
             "CANCEL_MAX_AC" -> ServiceManager.getInstance().cancelMaxAcMode()
             "TRIGGER_AVM_CAMERA" -> {
+                // fromKey matches the key ("open_avm_once"); the enum name never matched, so this did nothing
+                // (found 2026-12-12). Button 0 has no per-button view, so the general camera-view setting applies.
                 ServiceManager.getInstance().handleSteeringWheelCustomButton(
-                    br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType.OPEN_AVM_ONCE.name,
-                    1
+                    br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType.OPEN_AVM_ONCE.key,
+                    0
                 )
             }
             "DISMISS_WARNINGS" -> {
