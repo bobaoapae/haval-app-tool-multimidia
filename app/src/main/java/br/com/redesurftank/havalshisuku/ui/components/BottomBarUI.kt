@@ -844,13 +844,8 @@ fun FloatingSwipeHudOverlay(hud: BottomBarState.SwipeHudData) {
                                         .height(hudHeightDp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                                Brush.horizontalGradient(
-                                                        0.0f to Color.Transparent,
-                                                        0.10f to Color(0xF00C1017),
-                                                        0.5f to Color(0xFC0C1017),
-                                                        0.90f to Color(0xF00C1017),
-                                                        1.0f to Color.Transparent
-                                                )
+                                                // Solid: the old edge fade looked washed out at the sides.
+                                                SolidColor(Color(0xFC0C1017))
                                         )
                         ) {
                                 Column(
@@ -1038,12 +1033,8 @@ fun AcQuickMenuContent() {
                         .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(
-                                Brush.horizontalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.08f to Color(0xF20F131A),
-                                        0.92f to Color(0xF20F131A),
-                                        1.0f to Color.Transparent
-                                )
+                                // Solid: the old edge fade looked washed out at the sides.
+                                SolidColor(Color(0xF20F131A))
                         )
         ) {
                 Column(
@@ -2567,7 +2558,13 @@ private fun BoxScope.BottomBarNewContent(
                                         }
                                 },
                                 onFanClick = {
-                                        BottomBarState.isAcMenuExpanded = !BottomBarState.isAcMenuExpanded
+                                        // Impulse Home's A/C panel when it has taken the climate popup over;
+                                        // our own quick menu otherwise.
+                                        val impulseHomePanel =
+                                                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService
+                                                        .requestPanel()
+                                        BottomBarState.isAcMenuExpanded =
+                                                !impulseHomePanel && !BottomBarState.isAcMenuExpanded
                                         if (BottomBarState.isAcMenuExpanded) {
                                                 BottomBarState.isMenuExpanded = false
                                                 BottomBarState.isSettingsMenuExpanded = false
@@ -4994,12 +4991,14 @@ fun BottomBarMenus() {
                                 // Custom Vertical Slider Overlay. Deliberately outside the gutter
                                 // inset below: it positions itself from an absolute root coordinate
                                 // captured in the bar window, so an extra inset would double-count.
-                                if (BottomBarState.activeSliderType != null) {
+                                if (BottomBarState.activeSliderType != null &&
+                                        !replacedByImpulseHomePanel(BottomBarState.activeSliderType)) {
                                         VerticalSliderOverlay()
                                 }
 
                                 // Floating Horizontal Swipe HUD Overlay (strictly Modern v2)
-                                if (isModern && BottomBarState.activeSwipeHud != null) {
+                                if (isModern && BottomBarState.activeSwipeHud != null &&
+                                        !replacedByImpulseHomePanel(BottomBarState.activeSwipeHud?.type)) {
                                         FloatingSwipeHudOverlay(hud = BottomBarState.activeSwipeHud!!)
                                 }
 
@@ -9247,7 +9246,7 @@ fun ClassicTempControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -9295,7 +9294,7 @@ fun ClassicFanControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -9333,7 +9332,7 @@ fun ClassicVolumeControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -10713,6 +10712,20 @@ enum class VisualAidType {
         FAN,
         VOLUME
 }
+
+/**
+ * With Impulse Home's improved A/C popup available, the bar's own fan and temperature
+ * popups (slider and swipe HUD) are not shown: the improved popup replaces them.
+ * Volume keeps its own.
+ */
+private fun replacedByImpulseHomePanel(type: BottomBarState.SliderType?): Boolean =
+        type != null && type != BottomBarState.SliderType.VOLUME &&
+                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService.hasPanel()
+
+/** A tap on a classic fan/temperature control opens that popup instead of the slider. */
+private fun openImpulseHomePanelInstead(type: BottomBarState.SliderType): Boolean =
+        type != BottomBarState.SliderType.VOLUME &&
+                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService.requestPanel()
 
 @Composable
 fun VerticalSliderOverlay() {

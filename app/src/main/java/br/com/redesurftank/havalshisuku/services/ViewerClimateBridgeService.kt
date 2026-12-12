@@ -55,6 +55,29 @@ class ViewerClimateBridgeService : Service() {
          * request was granted would show its popup on top of the car's own.
          */
         const val MSG_CLIMATE_CONTROL_STATE = 3
+
+        /** Impulse -> client: a fan button was tapped; open (or close) the client's A/C panel. */
+        const val MSG_SHOW_PANEL = 4
+
+        /** Client's take request: true when it answers [MSG_SHOW_PANEL]. */
+        const val KEY_SHOW_PANEL = "showPanel"
+
+        /** The lease holder, while it can open a panel on request. Main thread writes. */
+        @Volatile
+        private var panelTarget: Messenger? = null
+
+        /**
+         * Asks the lease holder for its A/C panel. False when nobody holds the lease or the
+         * holder predates [MSG_SHOW_PANEL]: the caller then keeps its own menu.
+         */
+        fun hasPanel(): Boolean = panelTarget != null
+
+        fun requestPanel(): Boolean {
+            val target = panelTarget ?: return false
+            return runCatching { target.send(Message.obtain(null, MSG_SHOW_PANEL)) }
+                .onFailure { Log.w(TAG, "Could not ask the viewer for its A/C panel", it) }
+                .isSuccess
+        }
     }
 
     private var clientToken: IBinder? = null
@@ -145,6 +168,8 @@ class ViewerClimateBridgeService : Service() {
                 return
             }
 
+        if (data.getBoolean(KEY_SHOW_PANEL, false)) panelTarget = client
+
         Log.w(TAG, "Climate lease granted to $pkg")
         // Follow the real suppression state from here on, so the viewer learns of any change.
         unsubscribe?.invoke()
@@ -160,6 +185,7 @@ class ViewerClimateBridgeService : Service() {
         }
         unsubscribe?.invoke()
         unsubscribe = null
+        panelTarget = null
         HvacPanelSuppressor.release(HOLDER)
         Log.w(TAG, "Climate lease released ($reason)")
         // A viewer that asked to release is still alive and wants to know it may stop assuming it
