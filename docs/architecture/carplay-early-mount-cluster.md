@@ -224,3 +224,28 @@ Car: cold boot 11:29 — `CP_EARLY CPCL_MOUNTED` at 11.46 s, CarPlay processes 1
 first host, APK MD5s = contract pins, NavigationBar present. Owner's restart 13:53 with iPhone — CP_EARLY at
 13.6 s, original hosts kept for the whole drive, D3 map live 7 s after the session (13:54:27, 359 frames) and
 again after an AA↔CarPlay switch.
+
+## Map for apps without route guidance (2026-12-12; on the car: not yet)
+
+The D3 map needed route guidance (`navigating`). Waze sends none: with an active route on D0 (car 12-12 19:21)
+the only callback was state 0, "no route", while the phone kept sending the type 111 stream at ~28 fps.
+
+`CarPlayNavigationMonitor` now also registers an `ICarPlayServiceCallback` on the same OEM service
+(`addCarPlayServiceCallback`, transaction 1; `onAppStatesChanged(appState, entity, speechMode)` is callback 4)
+and reads app state 1, navigation: entity 1 = the phone, 0 = nobody, 2 = the car. `CarPlayMapDemandPolicy`
+opens the map on guidance **or** that state, with every other gate unchanged. HUD, TBT card, theme key and
+`NavigationOwnership` still follow guidance only: there is no street or arrow to show.
+
+- The OEM service reports changes only, nothing on registering; it resets the state when the session ends. If
+  Impulse starts in the middle of a trip, the map of such an app waits for the next change (restart the route).
+- Trace: `carplay_phone_navigating` (active, reason, guidance) in cluster-diagnostics.
+- To confirm on the car: that Waze sets this state; that the stream shows Waze's map and not Apple Maps'; that
+  the map closes when an Apple/Google Maps route ends.
+
+## D0 black with a live session: the OEM decoder stuck (car 12-12, cause unknown)
+
+`com.ts.carplay` logged `AMediaCodec_dequeueInputBuffer invalid bufidx-1` without stopping, the CarPlay
+SurfaceView had a 1x1 buffer and `media.codec` used ~100% CPU. Reopening CarPlay seven times and a new
+session did not help (the OEM library reuses the codec). Recovery used: root `kill -TERM` of `com.ts.carplay`,
+then of `com.ts.carplay.app` (it kept the dead binder, `DeadObjectException`), then reconnect the iPhone by
+hand. SystemUI and AppList were not touched. A few of those log lines after an attach are normal.

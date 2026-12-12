@@ -44,4 +44,23 @@ class CarPlayMapDemandPolicyTest {
         assertEquals(Action.HIDE_NOW, CarPlayMapDemandPolicy.decide(all.copy(mainScreenOff = true), shown = true))
         assertEquals(Action.SHOW, CarPlayMapDemandPolicy.decide(all, shown = false))
     }
+
+    @Test fun `an app that navigates without guidance gets the map, under the same gates`() {
+        val waze = all.copy(navigating = false, phoneNavigating = true)
+        assertEquals(Action.SHOW, CarPlayMapDemandPolicy.decide(waze, shown = false))
+        assertEquals(Action.KEEP, CarPlayMapDemandPolicy.decide(waze, shown = true))
+        for (closed in listOf(waze.copy(settingOn = false), waze.copy(requested = false), waze.copy(sessionActive = false),
+                waze.copy(mayShowMap = false), waze.copy(secondaryAppActive = true), waze.copy(mainScreenOff = true))) {
+            assertEquals("$closed", Action.KEEP, CarPlayMapDemandPolicy.decide(closed, shown = false))
+            assertEquals("$closed", Action.HIDE_NOW, CarPlayMapDemandPolicy.decide(closed, shown = true))
+        }
+    }
+
+    @Test fun `the map stays until neither guidance nor the phone navigates`() {
+        val both = all.copy(phoneNavigating = true)
+        assertEquals(Action.KEEP, CarPlayMapDemandPolicy.decide(both.copy(navigating = false), shown = true))
+        assertEquals(Action.KEEP, CarPlayMapDemandPolicy.decide(both.copy(phoneNavigating = false), shown = true))
+        assertEquals(Action.HIDE_AFTER_DEBOUNCE,
+            CarPlayMapDemandPolicy.decide(both.copy(navigating = false, phoneNavigating = false), shown = true))
+    }
 }

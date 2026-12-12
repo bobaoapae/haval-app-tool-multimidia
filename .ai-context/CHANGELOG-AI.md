@@ -1,3 +1,8 @@
+## 2026-12-12 — CarPlay: cluster map for apps that send no route guidance (Waze)
+
+- `CarPlayNavigationAppState` (new), `CarPlayNavigationMonitor` (OEM `onAppStatesChanged`), `CarPlayMapDemandPolicy`/`CarPlayClusterController`: the D3 map opens on guidance or on CarPlay's own navigation state. HUD, TBT card, themes, bridge and Android Auto unchanged.
+- Validated: 156 unit tests (CarPlay, NavigationOwnership, AA cluster), `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Not installed; not verified: that Waze sets the state, whose map the stream shows.
+
 ## 2026-12-12 — Camera guide lines hidden while Impulse streams the camera
 
 - New `streams/CameraGuideLines.kt`, `streams/GuideLinesTool.java` (root app_process helper), hook in `ImpulseStreams`, proguard keep, `CameraGuideLinesTest` (2 tests).

@@ -19,13 +19,18 @@ object CarPlayMapDemandPolicy {
         /** An app (or CarPlay itself) is on display 1 or 3: the map would draw over it. */
         val secondaryAppActive: Boolean = false,
         /** The car's main screen is off (MainScreenGate): the D3 layer is hidden, the map closes at once. */
-        val mainScreenOff: Boolean = false
-    )
+        val mainScreenOff: Boolean = false,
+        /** CarPlay says that the phone navigates, even when the app sends no guidance (Waze). */
+        val phoneNavigating: Boolean = false
+    ) {
+        /** A trip is on, with or without guidance. */
+        val onRoute: Boolean get() = navigating || phoneNavigating
+    }
 
     enum class Action { SHOW, KEEP, HIDE_AFTER_DEBOUNCE, HIDE_NOW }
 
     fun wanted(inputs: Inputs): Boolean = with(inputs) {
-        settingOn && requested && sessionActive && navigating && mayShowMap && !secondaryAppActive && !mainScreenOff
+        settingOn && requested && sessionActive && onRoute && mayShowMap && !secondaryAppActive && !mainScreenOff
     }
 
     /**

@@ -1770,3 +1770,11 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - Files: `streams/CameraGuideLines.kt`, `streams/GuideLinesTool.java`, `streams/ImpulseStreams.kt`, `app/proguard-rules.pro`, test, `camera-vision.md`.
 - Risk: lines reappear ~1 s after the car's camera screen opens (root telnet + app_process). If Impulse dies while hidden, the lines stay hidden until the next camera-screen open (that write shows them).
 - Revert/off: pref `camera_hide_guide_lines` = false.
+
+## 2026-12-12 — CarPlay map for Waze (built, NOT installed) + D0 black recovered
+
+- **Measured on the car:** Waze with an active route sent only guidance state 0 (19:21); Google/Apple Maps guidance and the D3 map worked (18:46-18:57).
+- **Change:** see `docs/architecture/carplay-early-mount-cluster.md`, "Map for apps without route guidance". Files: `navigation/CarPlayNavigationAppState.kt` (new), `CarPlayNavigationMonitor.kt`, `CarPlayMapDemandPolicy.kt`, `CarPlayClusterController.kt`, two tests.
+- **Next, on the car:** install in P, start a Waze route, check `carplay_phone_navigating` and `carplay_cluster_map_wanted` in cluster-diagnostics, and look at whose map shows. Then end a Maps route and check that the map closes.
+- **Risk:** if CarPlay keeps the navigation state on after a Maps route ends, the map would stay open longer than before.
+- **D0 black (cause unknown):** the OEM decoder was stuck; recovery steps in the same document. If it returns, capture logcat before restarting anything.
