@@ -1764,3 +1764,9 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - File: `streams/GlFanout.kt` (constants + 8-tap local contrast in `CLEAN_FN`); docs `camera-vision.md`.
 - Risk: crunchier grain/halo on very high-contrast edges (guide lines). Revert = constants back to 2.0 / 0.06 / 0.05 and drop LOCAL_CONTRAST.
 - Next: owner to judge live at night.
+
+## 2026-12-12 — Camera guide lines auto hide/show
+
+- Files: `streams/CameraGuideLines.kt`, `streams/GuideLinesTool.java`, `streams/ImpulseStreams.kt`, `app/proguard-rules.pro`, test, `camera-vision.md`.
+- Risk: lines reappear ~1 s after the car's camera screen opens (root telnet + app_process). If Impulse dies while hidden, the lines stay hidden until the next camera-screen open (that write shows them).
+- Revert/off: pref `camera_hide_guide_lines` = false.

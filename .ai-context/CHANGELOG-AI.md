@@ -1,3 +1,9 @@
+## 2026-12-12 — Camera guide lines hidden while Impulse streams the camera
+
+- New `streams/CameraGuideLines.kt`, `streams/GuideLinesTool.java` (root app_process helper), hook in `ImpulseStreams`, proguard keep, `CameraGuideLinesTest` (2 tests).
+- Validated: camera tests 14/14, assembleDebug OK; installed 19:04 in P; on the car: hide while streaming, show when the 360° screen opened (0.8 s), hide when it closed.
+- Not verified: real reverse; release build.
+
 ## 2026-12-12 — Camera sharpening level "forte" as default
 
 - `GlFanout`: SHARPEN 3.5, overshoot 0.10, LOCAL_CONTRAST 0.4 (8 extra taps). Owner's pick over "muito forte". Docs: `docs/architecture/camera-vision.md`.

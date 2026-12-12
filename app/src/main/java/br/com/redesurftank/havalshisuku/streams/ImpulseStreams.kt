@@ -55,11 +55,15 @@ object ImpulseStreams {
     fun useCamera(user: String) {
         cameraUsers.add(user)
         camera.start()
+        CameraGuideLines.onCameraDemand(true)
     }
 
     /** [user] is done; the camera stops only when nobody else is watching. */
     fun releaseCamera(user: String) {
-        if (cameraUsers.remove(user) && cameraUsers.isEmpty()) camera.stopSoon()
+        if (cameraUsers.remove(user) && cameraUsers.isEmpty()) {
+            camera.stopSoon()
+            CameraGuideLines.onCameraDemand(false)
+        }
     }
 
     // ── States ───────────────────────────────────────────────────────────────
