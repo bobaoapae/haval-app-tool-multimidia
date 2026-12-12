@@ -113,3 +113,24 @@ forte looked crunchy). Changes in `GlFanout`: edge gain `SHARPEN` 2.0 → 3.5, o
 `LOCAL_CONTRAST` 0.4: the luma's difference to a ~2 px blur (the 3×3 blur and 8 bilinear taps at 1.8–2.5 px) is added
 on top, for contrast in fine detail. No theme or bridge change (a "Nitidez" option would need one).
 Limit: the source is ~1056×720 of a soft fisheye shown 1:1; no filter gives "4K" detail.
+
+## The camera's own settings, and hiding the guide lines (checked on the car 2026-12-12)
+
+- **No picture settings found.** The car's vehicle-property list (`lshal debug` of the VHAL, names from
+  `AutoVehicleProperty`) has no sharpness, contrast, brightness, saturation or noise-reduction signal for the camera
+  (only HUD brightness). The host's camera library (`libtshregservice.so`, `tshregserver`) has no such strings either.
+  So the picture can only be improved after the fact, in our shader.
+- **The guide lines can be hidden.** `HUT6_GUID_OVL_DISPLAY_CMD` (557854772, Read_Write) with its readback
+  `HAP_FD2_GUIDOVLSTS` (557863853), tested in P with the camera on the cluster (root `app_process` tool, the shell user
+  lacks `CAR_VENDOR_EXTENSION`):
+
+  | Write | Command reads | Status | Guide lines |
+  |---|---|---|---|
+  | (start) | 0 | 0 | shown |
+  | 1 | 3 | 3 | **hidden** (within ~1.5 s) |
+  | 2 or 0 | 2 / 0 | stays 3 | still hidden |
+  | 3 | 0 | 0 | **shown again** |
+
+  So 1 = hide, 3 = show; 0 and 2 change nothing. Left as found (shown). The lines are burned into the host's picture, so
+  this also hides them on the head unit's own 360° screen. Not checked: whether the choice survives an ignition cycle,
+  and whether the car shows them again by itself when reversing.
