@@ -227,7 +227,7 @@ again after an AA↔CarPlay switch.
 
 ## Map for apps without route guidance (2026-12-12, proven with Waze)
 
-The D3 map needed route guidance (`navigating`). Waze sends none: with an active route on D0 (car 12-12 19:21)
+The D3 map needed route guidance (`navigating`). Waze has sent none on our car (see "Waze turn data" below): with an active route on D0 (car 12-12 19:21)
 the only callback was state 0, "no route", while the phone kept sending the type 111 stream at ~28 fps.
 
 `CarPlayNavigationMonitor` now also registers an `ICarPlayServiceCallback` on the same OEM service
@@ -244,10 +244,36 @@ opens the map on guidance **or** that state, with every other gate unchanged. HU
   and in Impulse Home's map widget.
 - End of the Waze route, 19:43:45: state back to entity 0, map closed at 19:43:50 (the 5 s debounce).
 - Still to confirm: that the map closes when an Apple/Google Maps route ends.
-- Open idea for Waze's turns (untested): the phone also lists `maps:/car/instrumentcluster/instructioncard` and
-  `maps:/car/instrumentcluster`. Whether iOS draws a third-party app's turn card there is not documented in what
-  we read (WWDC22 10016 only says the cluster shows "either a map or turn card"). The helper builds its URL once
-  per host process, so a test needs the `url=` line changed, a `com.ts.carplay` restart and an iPhone reconnect.
+- Full layout, tried by hand 12-12 19:52: with `url=maps:/car/instrumentcluster` the stream also carries Waze's own
+  turn card (arrow + distance), as a picture only. Not built; the owner does not want picture reading for now.
+
+## Waze turn data: open investigation (2026-12-12)
+
+A photo from another owner (iPhone, route said to be in Waze, Impulse disabled) shows an arrow, distance and street
+on the factory cluster. With Impulse enabled again the arrows were gone. Our car has received no Waze turn data.
+
+OEM code read: `TsCarPlayService` asks the iPhone for guidance (iAP2 0x5200) only when its **first** guidance listener
+registers, and stops when the **last** one leaves. `NavigationProxy` (OEM app) registers on app state 1 / entity 1, at
+route start. Impulse registered at connect, so the OEM request at route start did nothing, and Impulse's own
+stop/start did nothing while the OEM app was registered.
+
+`CarPlayGuidanceRequest` now follows the OEM timing: register when an app starts navigating, leave when it stops.
+A fresh connection registers for 3 s first, because the service does not report a trip that is already running.
+Trace: `carplay_guidance_trace kind=request action=REGISTER|UNREGISTER`.
+
+Car results, all in P:
+
+| Test | Result |
+|---|---|
+| 1. Request at route start (20:17:19), cluster display on | Waze sent nothing in over a minute |
+| 2. Same, `advertise=0`, new iPhone session (route 20:20:33) | nothing by 20:21:29, with Waze showing a turn on D0 |
+
+So neither the early request nor the cluster display explains it. **Not verified: that Google/Apple Maps still sends
+guidance with this change.** Until that control passes, both results above are inconclusive and a regression of the
+Maps HUD/TBT is possible.
+
+Next, in order: the Maps control; Waze while driving; Waze with Impulse disabled; iOS and Waze versions on both
+phones; whether the other owner's route really was in Waze.
 
 ## D0 black with a live session: the OEM decoder stuck (car 12-12, cause unknown)
 

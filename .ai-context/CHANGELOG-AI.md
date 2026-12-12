@@ -3,6 +3,12 @@
 - `GlFanout` fxBody: SCI gain floored at 1 for dark pixels (smoothstep 0.25–0.5). Owner found the night picture too dark.
 - Validated: camera tests 14/14, assembleDebug OK; car GPU harness on 4 frames from tonight's drive: 25th percentile back to camera level; installed 19:50 in P, no crash.
 
+## 2026-12-12 — CarPlay: guidance requested at route start, like the OEM app
+
+- `CarPlayGuidanceRequest` (new), `CarPlayNavigationMonitor`: register when the phone starts navigating, leave when it stops; 3 s probe on connect. Experiment for Waze turn data.
+- Validated: unit tests (CarPlay, NavigationOwnership, AA cluster), `:app:assembleDebug` OK; installed 20:15 in P. Waze still sends no turns, with and without the cluster display.
+- Not verified: Google/Apple Maps guidance with this change.
+
 ## 2026-12-12 — CarPlay: cluster map for apps that send no route guidance (Waze)
 
 - `CarPlayNavigationAppState` (new), `CarPlayNavigationMonitor` (OEM `onAppStatesChanged`), `CarPlayMapDemandPolicy`/`CarPlayClusterController`: the D3 map opens on guidance or on CarPlay's own navigation state. HUD, TBT card, themes, bridge and Android Auto unchanged.

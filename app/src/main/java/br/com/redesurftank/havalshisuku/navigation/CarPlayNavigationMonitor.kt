@@ -53,6 +53,8 @@ object CarPlayNavigationMonitor {
     private const val LINK_POLL_MS = 1_500L
     /** The 5-minute capture test unsubscribes its own callback; re-assert ours now and then. */
     private const val RESUBSCRIBE_MS = 30_000L
+    /** How long a fresh connection waits for an already running trip to show up. */
+    private const val PROBE_MS = 3_000L
     private const val GUIDANCE_TRACE_BUDGET = 40
     // A restart replays "no route/loading" first, so never sooner than stale guidance is cleared.
     private const val STREAM_SILENCE_RESTART_MS = 60_000L
@@ -63,6 +65,7 @@ object CarPlayNavigationMonitor {
     private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
     private val session = CarPlaySessionTracker()
     private val appState = CarPlayNavigationAppState()
+    private val request = CarPlayGuidanceRequest()
 
     // Worker thread only.
     private var context: Context? = null
@@ -112,9 +115,27 @@ object CarPlayNavigationMonitor {
         offer(AndroidAutoNavigationTelemetry.inactive(), force = false)
     }
 
+    private val probeEnd = Runnable { binding?.let { apply(it, request.onProbeEnded(), "probe_end") } }
+
+    private fun apply(active: Binding, action: CarPlayGuidanceRequest.Action, reason: String) {
+        when (action) {
+            CarPlayGuidanceRequest.Action.NONE -> return
+            CarPlayGuidanceRequest.Action.REGISTER -> {
+                // Already in from the probe: leave first, so the service asks the iPhone again.
+                transactCallback(active, TRANSACTION_UNSUBSCRIBE)
+                transactCallback(active, TRANSACTION_SUBSCRIBE)
+            }
+            CarPlayGuidanceRequest.Action.UNREGISTER -> {
+                transactCallback(active, TRANSACTION_UNSUBSCRIBE)
+                offer(AndroidAutoNavigationTelemetry.inactive(), force = false)
+            }
+        }
+        traceGuidance(active, "request", mapOf("action" to action.name, "reason" to reason))
+    }
+
     private val resubscribe = object : Runnable {
         override fun run() {
-            binding?.takeIf { it.subscribed }?.let {
+            binding?.takeIf { it.subscribed && request.registered }?.let {
                 val silentMs = SystemClock.elapsedRealtime() - it.lastGuidanceAtMs
                 if (it.lastGuidanceAtMs == 0L || silentMs > STREAM_SILENCE_RESTART_MS) restartGuidanceStream(it, "silent")
                 else if (!transactCallback(it, TRANSACTION_SUBSCRIBE)) traceGuidance(it, "resubscribe_refused", emptyMap())
@@ -189,10 +210,13 @@ object CarPlayNavigationMonitor {
             require(remote.interfaceDescriptor == SERVICE_DESCRIPTOR) { "unexpected service descriptor" }
             active.binder = remote
             remote.linkToDeath(active.death, 0)
+            // First the app states: they decide when to ask for guidance (CarPlayGuidanceRequest).
+            val appStates = transact(active, TRANSACTION_ADD_SERVICE_CALLBACK, active.appStateCallback)
             active.subscribed = transactCallback(active, TRANSACTION_SUBSCRIBE)
             require(active.subscribed) { "subscription refused" }
-            // Guidance does not depend on this one: without it only apps that send guidance get the map.
-            val appStates = transact(active, TRANSACTION_ADD_SERVICE_CALLBACK, active.appStateCallback)
+            request.onConnected(appStates)
+            worker.removeCallbacks(probeEnd)
+            worker.postDelayed(probeEnd, PROBE_MS)
             failures = 0
             worker.removeCallbacks(resubscribe)
             worker.postDelayed(resubscribe, RESUBSCRIBE_MS)
@@ -249,6 +273,8 @@ object CarPlayNavigationMonitor {
             active.requested = false
         }
         active.binder = null
+        request.onDisconnected()
+        worker.removeCallbacks(probeEnd)
         worker.removeCallbacks(resubscribe)
     }
 
@@ -270,7 +296,10 @@ object CarPlayNavigationMonitor {
 
     private fun onAppState(owner: Binding, state: Int, entity: Int) {
         if (binding !== owner) return
-        if (appState.onAppState(state, entity)) publishPhoneNavigating("entity_$entity")
+        if (appState.onAppState(state, entity)) {
+            apply(owner, request.onPhoneNavigating(appState.phoneNavigating), "phone_navigating")
+            publishPhoneNavigating("entity_$entity")
+        }
     }
 
     private fun publishPhoneNavigating(reason: String) {
@@ -281,11 +310,12 @@ object CarPlayNavigationMonitor {
     }
 
     private fun onGuidance(owner: Binding, raw: RawCarPlayGuidance?) {
-        if (binding !== owner) return
+        if (binding !== owner || !request.registered) return
         val directions = CarPlayHudPolicy.textDirections(raw)
         // First real CarPlay sessions (11-27) produced no guidance event at all. Record what
         // arrives: every state change, plus the first samples. Presence only, never road names.
         val state = raw?.mRouteGuidanceState ?: -1
+        if (state > 0) request.onRouteSeen()
         val maneuver = raw?.mManeuverType ?: -1
         // State or maneuver change, plus the first samples: enough to check each mapped arrow and
         // the time unit against what the phone shows (CarPlayManeuvers).
@@ -341,7 +371,7 @@ object CarPlayNavigationMonitor {
         if (session.active) {
             val upAt = SystemClock.elapsedRealtime()
             worker.postDelayed({
-                binding?.takeIf { it.subscribed && session.active && it.lastGuidanceAtMs < upAt }
+                binding?.takeIf { it.subscribed && request.registered && session.active && it.lastGuidanceAtMs < upAt }
                     ?.let { restartGuidanceStream(it, "session_up") }
             }, SESSION_UP_RESTART_DELAY_MS)
         }

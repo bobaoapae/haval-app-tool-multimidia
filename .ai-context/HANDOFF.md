@@ -1797,9 +1797,18 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - **Measured on the car:** Waze with an active route sent only guidance state 0 (19:21); Google/Apple Maps guidance and the D3 map worked (18:46-18:57).
 - **Change:** see `docs/architecture/carplay-early-mount-cluster.md`, "Map for apps without route guidance". Files: `navigation/CarPlayNavigationAppState.kt` (new), `CarPlayNavigationMonitor.kt`, `CarPlayMapDemandPolicy.kt`, `CarPlayClusterController.kt`, two tests.
 - **Car, 19:38, in P:** a new Waze route opened the D3 map in 0.8 s, with Waze's own map (screenshot + `carplay_phone_navigating`).
-- **Next:** end a Waze route and a Maps route and check that the map closes.
+- **Next:** end a Maps route and check that the map closes (Waze: closed at 19:43:50).
 - **Risk:** if CarPlay keeps the navigation state on after a Maps route ends, the map would stay open longer than before.
 - **D0 black (cause unknown):** the OEM decoder was stuck; recovery steps in the same document. If it returns, capture logcat before restarting anything.
+
+## 2026-12-12 — Waze turn data over CarPlay: open, continue 12-13
+
+- **Goal (owner):** Waze turns as data for the HUD and the turn card. No picture reading for now.
+- **Change:** guidance is requested at route start, like the OEM app: `navigation/CarPlayGuidanceRequest.kt` (new, 4 tests), `CarPlayNavigationMonitor.kt`. Background, test table and next steps: `docs/architecture/carplay-early-mount-cluster.md`, "Waze turn data".
+- **On the car since 20:15:** this change plus the camera-view work. Waze still sent nothing, with the cluster display on and off.
+- **RISK, check first:** Google/Apple Maps guidance was NOT tested with this change. Start a Maps route and look for `carplay_guidance_trace kind=sample state=1`. If it is missing, revert this commit.
+- **Car state:** cluster display back on (`advertise=1`, CarPlay restarted 20:22), test files removed. Not checked after that: iPhone reconnected, map on D3.
+- Checks: CarPlay, NavigationOwnership and AA cluster unit tests, `:app:assembleDebug` (`-x installCarPlayAgentDependencies`).
 
 ## 2026-12-12 — Night shadow floor
 
