@@ -242,7 +242,12 @@ opens the map on guidance **or** that state, with every other gate unchanged. HU
 - Car, 12-12 19:38, in P: new Waze route, `carplay_phone_navigating active=true guidance=false` at 19:38:17.255,
   map live at 19:38:18.079 (0.8 s). The stream is Waze's own map (its route line and next-street label), on D3
   and in Impulse Home's map widget.
-- Still to confirm: that the map closes when a Waze route ends, and when an Apple/Google Maps route ends.
+- End of the Waze route, 19:43:45: state back to entity 0, map closed at 19:43:50 (the 5 s debounce).
+- Still to confirm: that the map closes when an Apple/Google Maps route ends.
+- Open idea for Waze's turns (untested): the phone also lists `maps:/car/instrumentcluster/instructioncard` and
+  `maps:/car/instrumentcluster`. Whether iOS draws a third-party app's turn card there is not documented in what
+  we read (WWDC22 10016 only says the cluster shows "either a map or turn card"). The helper builds its URL once
+  per host process, so a test needs the `url=` line changed, a `com.ts.carplay` restart and an iPhone reconnect.
 
 ## D0 black with a live session: the OEM decoder stuck (car 12-12, cause unknown)
 
