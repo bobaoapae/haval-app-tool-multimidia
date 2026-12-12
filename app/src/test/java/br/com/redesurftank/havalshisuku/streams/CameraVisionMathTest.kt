@@ -49,10 +49,11 @@ class CameraVisionMathTest {
         assertTrue(CameraToneCurves.softKnee(1f, 1f) < 0.95f)
     }
 
-    @Test fun veilIsZeroByDayAndRisesInALampGlow() {
+    @Test fun veilIsMildByDayAndRisesInALampGlow() {
         // Dark street (min channel 6) with a lamp glow (min channel 150) in the top middle.
         val dark = frame { x, y -> if (x in 60..100 && y < 24) 150 else 6 }
-        assertEquals(0f, CameraVeil.build(dark, 0f).max(), 0f)
+        val day = CameraVeil.build(dark, 0f)
+        assertTrue(day.max() > 0.05f && day.max() <= CameraVeil.DAY_MAX_VEIL)
         val v = CameraVeil.build(dark, 1f)
         val glow = v[10 * CameraVeil.W + 80]
         val street = v[50 * CameraVeil.W + 10]
@@ -64,6 +65,17 @@ class CameraVisionMathTest {
         val c = CameraVeil.clear(luma, v)
         assertTrue((c[10 * CameraVeil.W + 80].toInt() and 0xff) < 120)
         assertEquals(20f, (c[50 * CameraVeil.W + 10].toInt() and 0xff).toFloat(), 6f)
+    }
+
+    @Test fun dayGammaKeepsTheMeanBrightnessByDayOnly() {
+        val luma = frame { x, _ -> 90 + x / 2 }
+        val c = CameraVeil.clear(luma, CameraVeil.build(luma, 0f))
+        val g = CameraVeil.dayGamma(luma, c, 0f)
+        assertTrue(g in 0.7f..0.99f)
+        val mean = luma.map { it.toInt() and 0xff }.average() / 255
+        val back = c.map { Math.pow((it.toInt() and 0xff) / 255.0, g.toDouble()) }.average()
+        assertEquals(mean, back, 0.03)
+        assertEquals(1f, CameraVeil.dayGamma(luma, c, 1f), 1e-5f)
     }
 
     @Test fun nightAmountAndSciShaderShape() {

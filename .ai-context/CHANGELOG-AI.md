@@ -1,3 +1,9 @@
+## 2026-12-12 — Camera: denoise + sharpening day/night, mild day contrast
+
+- `GlFanout` (`CLEAN_FN`, `uGamma`), `CameraVeil` (day veil, `dayGamma`), `CameraVisionMathTest` (12 tests). Docs: `docs/architecture/camera-vision.md`.
+- Validated: `:app:testDebugUnitTest --tests '*CameraVisionMathTest*'` 12/12, `:app:assembleDebug` OK; car GPU harness on 2 night + 2 day frames; GPU time measured (night ≈ 22–25 ms of 33). Installed 2026-12-12 13:41 in P, no Impulse crash.
+- Not verified: live at night or on a dull day.
+
 # Engineering changes — 2026-10-12
 
 - Added Starlight development study from aligned-numeral revision 10

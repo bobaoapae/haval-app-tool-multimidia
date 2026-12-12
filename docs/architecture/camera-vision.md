@@ -84,3 +84,24 @@ gives deeper blacks and crisper local contrast (`DOCS/handoff/camera-night-sci-c
 - Checked: harness on the car on 3 night frames matches the numpy prototype; harness frame rate unchanged (74-79 vs
   75-81 frames in 3 s), CPU unchanged. GPU time not measured on its own. Installed 2026-12-11 17:31 (parked); live
   daytime picture fine. Not yet seen live at night.
+
+## Denoise + sharpening, day and night; mild day contrast (2026-12-12, owner approved items 1, 2, 4)
+
+Frame blending was rejected by the owner (the car is usually moving). All in the cluster picture's shader only;
+recordings and subscribers stay plain.
+
+- `GlFanout.CLEAN_FN` (13 taps): luma = 3×3 blur + detail × gain, where the gain is 0.8 (day) … 0.35 (night) for
+  small differences (grain) and 3.0 for real edges (`smoothstep` around 0.006 day / 0.012 night). The result is held
+  within the 4 neighbours' range ± 0.06 (day) / 0.05 (night), so no halos. Colour (`c - luma`) is averaged over the
+  taps of similar brightness (σ 0.04 day / 0.08 night), 50 % by day, 100 % at night. Replaces the old night unsharp.
+- `CameraVeil.build`: by day a lighter veil (`DAY_STRENGTH` 0.45, cap `DAY_MAX_VEIL` 0.25) takes haze out;
+  `CameraVeil.dayGamma` (uniform `uGamma`, smoothed like the curves) puts the frame's mean brightness back. At night
+  both go back to the values above (gamma 1). By day the tone-curve LUT is skipped (`uNight == 0`).
+- Tuned in numpy on the 2026-12-09 night frames and 2026-12-10 daytime clips; checked on the car's GPU with the
+  harness: `DOCS/handoff/camera-clean-sharpen-before-after.jpg` and `-zoom.jpg` (as is | previous | new).
+- GPU time (new: measured with a timing harness, 1760×720, median of 40, glReadPixels as sync; GPU is behind the
+  hypervisor, no kgsl counters): night previous ≈ 5 ms SCI pass 1 + 12 ms picture; new ≈ 7–10 + 15 ms. Budget 33 ms.
+- Installed 2026-12-12 13:41 (parked). Live sunny scene: grain cleaner, edges about the same (already sharp). Not yet
+  seen live on a dull day or at night.
+- Lens: the daytime clips show a blurry smudge low right in every frame (under half the detail of the left side over
+  120 frames, 2 roads): dirt or a water mark on the lens; cleaning it beats any filter there.

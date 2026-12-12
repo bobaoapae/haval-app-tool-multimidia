@@ -1751,3 +1751,10 @@ Files: `projectors/ClusterCameraHost.kt` (`masksChanged`, `refreshInsets`, `logI
 Cause (inferred from the order of events in cluster-diagnostics): with a warning already up at theme load, the camera is placed ~0.4 s after `PAGE_STARTED`, before the native masks are visible, so the insets copy under the card-edge fade came out empty and the car's gauge showed through. The camera now copies the insets again when the masks change (150 ms debounce).
 On the car: the first build (17:29) was reported as "still shows"; the 18:03 build (same fix + ac9708ba + `logInsets`) was reported fine. cluster-diagnostics 18:06: `cluster_camera kind=insets masks=true shown=true size=144x720 bottomOpaquePct=100` with a warning up. Why the 17:29 report differed is not known (A confirmar).
 Risk: one inset copy + GL upload per mask update while the camera is up; `logInsets` samples ~3000 pixels per copy (log line only). AA and CarPlay maps copy their insets the same way and never re-copy on mask changes: same weakness possible, left alone (kept isolated).
+
+## 2026-12-12 — Camera denoise + sharpening (day and night), mild day contrast
+
+- Files: `streams/GlFanout.kt`, `streams/CameraVeil.kt`, `CameraVisionMathTest.kt`, `docs/architecture/camera-vision.md`, `DOCS/handoff/camera-clean-sharpen-*.jpg`.
+- Commands: worktree build `:app:testDebugUnitTest --tests '*CameraVisionMathTest*' :app:assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug` (12/12, OK); installed on the car in P.
+- Risks: GPU now ≈ 22–25 ms per night frame (of 33): watch for dropped camera frames on the cluster; the "Melhoria noturna" switch now also drives the daytime filter.
+- Next: check live at night and on a dull day; owner should clean the rear lens (smudge low right).

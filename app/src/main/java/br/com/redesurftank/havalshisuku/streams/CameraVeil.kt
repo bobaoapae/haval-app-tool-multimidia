@@ -1,6 +1,7 @@
 package br.com.redesurftank.havalshisuku.streams
 
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
@@ -15,7 +16,8 @@ import kotlin.math.min
  * colour stays) before the tone curve, so the lift no longer brightens the glow itself.
  *
  * Tuned on owner recordings of 2026-12-09 19:43–20:08 (DOCS/handoff/camera-night-debloom-before-after.jpg).
- * Scaled by [night]: a daylight frame gets no veil, as before. At night SCI follows ([CameraSci]).
+ * Scaled by [night]: by day a lighter version of the same ([DAY_STRENGTH], [DAY_MAX_VEIL]) takes some
+ * haze out, and [dayGamma] puts the mean brightness back. At night SCI follows ([CameraSci]).
  */
 object CameraVeil {
     const val W = CameraToneCurves.SAMPLE_W
@@ -24,6 +26,9 @@ object CameraVeil {
     const val STRENGTH = 0.85f
     /** Never take more than this out: caps the gain at 1 / (1 - MAX_VEIL) in a glow. */
     const val MAX_VEIL = 0.65f
+    /** The same two by day: a mild contrast boost for hazy or backlit scenes. */
+    const val DAY_STRENGTH = 0.45f
+    const val DAY_MAX_VEIL = 0.25f
     const val MIN_RADIUS = 2
     const val SIGMA = 3f
 
@@ -41,8 +46,9 @@ object CameraVeil {
      */
     fun build(dark: ByteArray, darkness: Float, out: FloatArray = FloatArray(W * H)): FloatArray {
         require(dark.size >= W * H)
-        val k = STRENGTH * darkness.coerceIn(0f, 1f)
-        if (k <= 0f) { out.fill(0f, 0, W * H); return out }
+        val n = darkness.coerceIn(0f, 1f)
+        val k = DAY_STRENGTH + (STRENGTH - DAY_STRENGTH) * n
+        val cap = DAY_MAX_VEIL + (MAX_VEIL - DAY_MAX_VEIL) * n
         // Local minimum (separable: rows, then columns).
         val a = FloatArray(W * H)
         val b = FloatArray(W * H)
@@ -69,7 +75,7 @@ object CameraVeil {
         for (y in 0 until H) for (x in 0 until W) {
             var s = 0f
             for (i in -r..r) s += kern[i + r] * a[(y + i).coerceIn(0, H - 1) * W + x]
-            out[y * W + x] = min(s * k, MAX_VEIL)
+            out[y * W + x] = min(s * k, cap)
         }
         return out
     }
@@ -83,6 +89,20 @@ object CameraVeil {
             out[i] = (d * 255f + 0.5f).toInt().toByte()
         }
         return out
+    }
+
+    /**
+     * The exponent that brings the cleared luma's mean back to the frame's own, by day only (1 at
+     * [night] 1: there the veil is a glow that should go dark, and SCI does the lifting).
+     */
+    fun dayGamma(luma: ByteArray, cleared: ByteArray, night: Float): Float {
+        fun mean(b: ByteArray): Float {
+            var s = 0L
+            for (i in 0 until W * H) s += b[i].toInt() and 0xff
+            return (s.toFloat() / (W * H) / 255f).coerceIn(0.01f, 0.99f)
+        }
+        val g = (ln(mean(luma)) / ln(mean(cleared))).coerceIn(0.7f, 1f)
+        return g + (1f - g) * night.coerceIn(0f, 1f)
     }
 
     /** As bytes for a GL_LUMINANCE texture W x H, rows from the top. */
