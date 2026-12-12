@@ -1,3 +1,9 @@
+## 2026-12-12 — Camera sharpening level "forte" as default
+
+- `GlFanout`: SHARPEN 3.5, overshoot 0.10, LOCAL_CONTRAST 0.4 (8 extra taps). Owner's pick over "muito forte". Docs: `docs/architecture/camera-vision.md`.
+- Validated: CameraVisionMathTest 12/12, assembleDebug OK; car GPU harness render matches the prototype, picture ~15–16 ms; installed 14:16 in P, no Impulse crash, live picture crisper.
+- Known: thin dark edge beside the camera's yellow guide line at night. Not yet seen live at night.
+
 ## 2026-12-12 — Camera: denoise + sharpening day/night, mild day contrast
 
 - `GlFanout` (`CLEAN_FN`, `uGamma`), `CameraVeil` (day veil, `dayGamma`), `CameraVisionMathTest` (12 tests). Docs: `docs/architecture/camera-vision.md`.

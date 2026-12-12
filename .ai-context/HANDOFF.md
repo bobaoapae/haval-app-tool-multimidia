@@ -1758,3 +1758,9 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - Commands: worktree build `:app:testDebugUnitTest --tests '*CameraVisionMathTest*' :app:assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug` (12/12, OK); installed on the car in P.
 - Risks: GPU now ≈ 22–25 ms per night frame (of 33): watch for dropped camera frames on the cluster; the "Melhoria noturna" switch now also drives the daytime filter.
 - Next: check live at night and on a dull day; owner should clean the rear lens (smudge low right).
+
+## 2026-12-12 — Camera sharpening "forte" default
+
+- File: `streams/GlFanout.kt` (constants + 8-tap local contrast in `CLEAN_FN`); docs `camera-vision.md`.
+- Risk: crunchier grain/halo on very high-contrast edges (guide lines). Revert = constants back to 2.0 / 0.06 / 0.05 and drop LOCAL_CONTRAST.
+- Next: owner to judge live at night.

@@ -1338,9 +1338,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         private const val LUMA_INTERVAL_MS = 300L
         private const val CURVE_SMOOTHING = 0.3f
         /** Gain on fine detail (real edges), and how far past its neighbours a pixel may go. */
-        private const val SHARPEN = "2.0"
-        private const val OVERSHOOT_DAY = "0.06"
-        private const val OVERSHOOT_NIGHT = "0.05"
+        private const val SHARPEN = "3.5"
+        private const val OVERSHOOT_DAY = "0.10"
+        private const val OVERSHOOT_NIGHT = "0.10"
+        /** Extra contrast in fine detail: the difference to a ~2 px blur (8 taps), added this much. */
+        private const val LOCAL_CONTRAST = "0.4"
 
         /**
          * The camera with effects. Enhancer, day and night: noise reduction and sharpening
@@ -1375,6 +1377,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
                 " float g = mix(mix(0.8, 0.35, uNight), 1.0 + $SHARPEN, smoothstep(core * 0.5, core * 1.5, abs(d)));" +
                 " float over = mix($OVERSHOOT_DAY, $OVERSHOOT_NIGHT, uNight);" +
                 " float ys = clamp(blur + d * g, lo - over, hi + over);" +
+                " float wide = 0.0;" +
+                listOf(2.5f to 0f, -2.5f to 0f, 0f to 2.5f, 0f to -2.5f, 1.8f to 1.8f, -1.8f to 1.8f, 1.8f to -1.8f, -1.8f to -1.8f)
+                    .joinToString("") { (dx, dy) -> " wide += luma(camAt(p + vec2($dx, $dy) * uTexel));" } +
+                " ys += $LOCAL_CONTRAST * (ys - (0.4 * blur + 0.075 * wide));" +
                 " return clamp(ys + mix(c - y, acc / sum, mix(0.5, 1.0, uNight)), 0.0, 1.0); }"
         }
 

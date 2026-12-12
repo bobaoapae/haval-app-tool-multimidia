@@ -105,3 +105,11 @@ recordings and subscribers stay plain.
   seen live on a dull day or at night.
 - Lens: the daytime clips show a blurry smudge low right in every frame (under half the detail of the left side over
   120 frames, 2 roads): dirt or a water mark on the lens; cleaning it beats any filter there.
+
+### Level "forte" as the default (2026-12-12, owner's choice)
+
+Owner found the picture not crisp enough and picked "forte" from `forte` / `muito forte` (PC prototype, 2× zoom; muito
+forte looked crunchy). Changes in `GlFanout`: edge gain `SHARPEN` 2.0 → 3.5, overshoot 0.06/0.05 → 0.10, plus
+`LOCAL_CONTRAST` 0.4: the luma's difference to a ~2 px blur (the 3×3 blur and 8 bilinear taps at 1.8–2.5 px) is added
+on top, for contrast in fine detail. No theme or bridge change (a "Nitidez" option would need one).
+Limit: the source is ~1056×720 of a soft fisheye shown 1:1; no filter gives "4K" detail.
