@@ -225,7 +225,7 @@ first host, APK MD5s = contract pins, NavigationBar present. Owner's restart 13:
 13.6 s, original hosts kept for the whole drive, D3 map live 7 s after the session (13:54:27, 359 frames) and
 again after an AA↔CarPlay switch.
 
-## Map for apps without route guidance (2026-12-12; on the car: not yet)
+## Map for apps without route guidance (2026-12-12, proven with Waze)
 
 The D3 map needed route guidance (`navigating`). Waze sends none: with an active route on D0 (car 12-12 19:21)
 the only callback was state 0, "no route", while the phone kept sending the type 111 stream at ~28 fps.
@@ -239,8 +239,10 @@ opens the map on guidance **or** that state, with every other gate unchanged. HU
 - The OEM service reports changes only, nothing on registering; it resets the state when the session ends. If
   Impulse starts in the middle of a trip, the map of such an app waits for the next change (restart the route).
 - Trace: `carplay_phone_navigating` (active, reason, guidance) in cluster-diagnostics.
-- To confirm on the car: that Waze sets this state; that the stream shows Waze's map and not Apple Maps'; that
-  the map closes when an Apple/Google Maps route ends.
+- Car, 12-12 19:38, in P: new Waze route, `carplay_phone_navigating active=true guidance=false` at 19:38:17.255,
+  map live at 19:38:18.079 (0.8 s). The stream is Waze's own map (its route line and next-street label), on D3
+  and in Impulse Home's map widget.
+- Still to confirm: that the map closes when a Waze route ends, and when an Apple/Google Maps route ends.
 
 ## D0 black with a live session: the OEM decoder stuck (car 12-12, cause unknown)
 

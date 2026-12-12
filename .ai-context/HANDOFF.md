@@ -1771,10 +1771,11 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - Risk: lines reappear ~1 s after the car's camera screen opens (root telnet + app_process). If Impulse dies while hidden, the lines stay hidden until the next camera-screen open (that write shows them).
 - Revert/off: pref `camera_hide_guide_lines` = false.
 
-## 2026-12-12 — CarPlay map for Waze (built, NOT installed) + D0 black recovered
+## 2026-12-12 — CarPlay map for Waze (installed 19:35, works) + D0 black recovered
 
 - **Measured on the car:** Waze with an active route sent only guidance state 0 (19:21); Google/Apple Maps guidance and the D3 map worked (18:46-18:57).
 - **Change:** see `docs/architecture/carplay-early-mount-cluster.md`, "Map for apps without route guidance". Files: `navigation/CarPlayNavigationAppState.kt` (new), `CarPlayNavigationMonitor.kt`, `CarPlayMapDemandPolicy.kt`, `CarPlayClusterController.kt`, two tests.
-- **Next, on the car:** install in P, start a Waze route, check `carplay_phone_navigating` and `carplay_cluster_map_wanted` in cluster-diagnostics, and look at whose map shows. Then end a Maps route and check that the map closes.
+- **Car, 19:38, in P:** a new Waze route opened the D3 map in 0.8 s, with Waze's own map (screenshot + `carplay_phone_navigating`).
+- **Next:** end a Waze route and a Maps route and check that the map closes.
 - **Risk:** if CarPlay keeps the navigation state on after a Maps route ends, the map would stay open longer than before.
 - **D0 black (cause unknown):** the OEM decoder was stuck; recovery steps in the same document. If it returns, capture logcat before restarting anything.
