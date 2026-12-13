@@ -1015,6 +1015,7 @@ fun AcQuickMenuContent() {
         }
 
         val isPowerOn = hvacPower == "1"
+        val isMaxAcActive = rememberMaxAcActive()
 
         fun ensurePowerOn() {
                 if (!isPowerOn) {
@@ -1176,12 +1177,25 @@ fun AcQuickMenuContent() {
                                 ) {
                                         Text(
                                                 text = "VELOCIDADE DO AR",
+                                                maxLines = 1,
                                                 style = labelStyle.copy(
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color.LightGray
                                                 )
                                         )
+                                        if (isMaxAcActive) {
+                                                Text(
+                                                        text = "MAX AUTO ON",
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        style = labelStyle.copy(
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaxAcGreen
+                                                        )
+                                                )
+                                        }
                                         Text(
                                                 text = if (!isPowerOn || fanSpeed == 0) "OFF" else "Nível $fanSpeed",
                                                 style = TextStyle(
@@ -9680,6 +9694,7 @@ internal fun FanControlSection(
         var dismissJob by remember { mutableStateOf<Job?>(null) }
         var centerX by remember { mutableFloatStateOf(0f) }
         val isAcMenuExpanded = BottomBarState.isAcMenuExpanded
+        val isMaxAcActive = rememberMaxAcActive()
         val isActive = isPowerOn && speed > 0
         val currentSpeedRef by rememberUpdatedState(speed)
         // The gesture block below is created once (pointerInput(Unit)); without these it keeps calling the
@@ -9815,6 +9830,12 @@ internal fun FanControlSection(
                                         modifier = Modifier.align(Alignment.BottomEnd),
                                         sizeScale = metrics.iconScale
                                 )
+                                if (isMaxAcActive) {
+                                        FanMaxLabel(
+                                                modifier = Modifier.align(Alignment.BottomStart),
+                                                sizeScale = metrics.iconScale
+                                        )
+                                }
                         }
                 }
 

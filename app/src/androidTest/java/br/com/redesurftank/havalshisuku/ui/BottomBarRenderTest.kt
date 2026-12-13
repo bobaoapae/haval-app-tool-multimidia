@@ -145,6 +145,25 @@ class BottomBarRenderTest {
         }
     }
 
+    /** Automatic Max A/C running: MAX beside the fan and MAX AUTO ON in the A/C menu. */
+    @Test
+    fun renderMaxAc() {
+        compose.mainClock.autoAdvance = false
+        apps(7)
+        val active = ServiceManager::class.java.getDeclaredField("isMaxAcActive").apply { isAccessible = true }
+        active.setBoolean(ServiceManager.getInstance(), true)
+        try {
+            BottomBarState.isAcMenuExpanded = true
+            content(menus = true)
+            shoot("maxac_normal")
+            BottomBarState.barSize = BottomBarState.BarSize.LARGE.key
+            shoot("maxac_large")
+        } finally {
+            active.setBoolean(ServiceManager.getInstance(), false)
+            BottomBarState.isAcMenuExpanded = false
+        }
+    }
+
     @Test fun render4Apps() = render(4)
 
     @Test fun render7Apps() = render(7)

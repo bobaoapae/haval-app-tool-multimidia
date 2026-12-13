@@ -799,6 +799,45 @@ internal fun SpinningFanIndicator(
         )
 }
 
+internal val MaxAcGreen = Color(0xFF26D07C)
+
+/** Whether the automatic Max A/C is running, kept up to date. */
+@Composable
+internal fun rememberMaxAcActive(): Boolean {
+        val serviceManager = br.com.redesurftank.havalshisuku.managers.ServiceManager.getInstance()
+        var active by remember { mutableStateOf(serviceManager.isMaxAcActive) }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+                val listener =
+                        br.com.redesurftank.havalshisuku.listeners.IServiceManagerEvent { event, _ ->
+                                if (event == br.com.redesurftank.havalshisuku.models.ServiceManagerEventType.MAX_AUTO_AC_STATUS_CHANGED) {
+                                        active = serviceManager.isMaxAcActive
+                                }
+                        }
+                serviceManager.addServiceManagerEventListener(listener)
+                active = serviceManager.isMaxAcActive
+                onDispose { serviceManager.removeServiceManagerEventListener(listener) }
+        }
+        return active
+}
+
+/** "MAX" at the fan icon's lower-left corner, mirroring [FanLevelLabel] on the right. */
+@Composable
+internal fun FanMaxLabel(modifier: Modifier = Modifier, sizeScale: Float = 1f) {
+        Box(modifier = modifier.size(width = 34.dp, height = 14.dp * sizeScale), contentAlignment = Alignment.BottomEnd) {
+                Text(
+                        text = "MAX",
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(
+                                fontFamily = Michroma,
+                                fontSize = 8.sp * sizeScale,
+                                fontWeight = FontWeight.Bold,
+                                color = MaxAcGreen
+                        )
+                )
+        }
+}
+
 /**
  * Fan level set as a subscript at the icon's lower-right corner (0 -> "OFF"). Changing it gives feedback: the value cross-fades, pops
  * (spring scale) and flashes the accent colour for a moment. The first composition stays quiet.

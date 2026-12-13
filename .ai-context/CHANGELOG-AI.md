@@ -488,3 +488,12 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Cause (from the cluster-diagnostics order of events, not seen on the OEM layer): with a warning already active at theme load, `cluster_camera card_edge faded=true` comes ~0.4 s after `PAGE_STARTED`, before the native masks are visible (they wait for `onPageFinished`), so `MapInsetFade.capture` returned null and the faded band stayed transparent.
 - Fix: `ClusterCameraHost.masksChanged()` (150 ms debounce) copies the insets again; called from `InstrumentProjector2.updateNativeMaskViews()`. AA/CarPlay maps untouched (same weakness possible, not reproduced).
 - Validation: assembleDebug OK; installed 17:29 and 18:03 (with `logInsets`). Owner: fine on the 18:03 build; cluster-diagnostics with a warning up shows the insets copy 144x720, bottom strip 100% opaque. Not seen on the OEM layer by me (screencap does not show it).
+
+## 2026-12-13 — Max AC: limite, saída manual e rótulos
+
+- Limite: a tela mostrava 34 °C (padrão dela) sem valor salvo e o serviço usava 35. Agora os dois usam 34 (`MaxAcPolicy.DEFAULT_START_TEMP`). Em 13/12 13:05:52 o sensor do carro deu 35,0 na partida.
+- Mudar ventilador/temperatura (barra, tema, volante, Impulse Home ou botões do carro), desligar o A/C ou ligar o AUTO encerra o Max AC, mantém o que foi escolhido e restaura o resto. Antes só algumas telas cancelavam, e o ajuste automático desfazia a mudança (log de 13/12: 7→5 às 13:06, de volta a 6 às 13:08).
+- Snapshot de outra viagem é descartado (13/12 restaurou 23,5 no lugar de 24,5). Temperaturas automáticas em passos de 0,5.
+- Estado visível: `maxauto` também nos snapshots do tema; pill MAX depois de RECYCLE (Minimalist); MAX à esquerda do ventilador na barra v2; MAX AUTO ON no menu A/C; chave `app.impulse.max_ac_active` para o Impulse Home (aditiva).
+- Traces: `max_ac_end` (reason/source/key/value) e `max_ac_temp`.
+- Validação: `MaxAcPolicyTest` 10/10; suíte completa: 15 falhas fora desta mudança (14 por `/bin/sh` ou CRLF no Windows, 1 `CompatTranslationLayerTest` com a bridge 1.0.5); renders no emulador (`renderMaxAc`) e tema no simulador. `check-ac-focus-themes.mjs` falha em "live telemetry subscription" (não investigado).

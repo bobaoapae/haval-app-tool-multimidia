@@ -2426,6 +2426,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["recycle"] = sm.getData(CarConstants.CAR_HVAC_CYCLE_MODE.value) ?: "0"
         updates["auto"] = sm.getData(CarConstants.CAR_HVAC_AUTO_ENABLE.value) ?: "0"
         updates["aion"] = sm.getData(CarConstants.CAR_HVAC_ANION_ENABLE.value) ?: "0"
+        updates["maxauto"] = if (sm.isMaxAcActive) "1" else "0"
 
         val tempUnit = sm.getData(CarConstants.CAR_CONFIGURE_DEFAULT_TEMP_UNIT.value)
         updates["tempUnit"] = if (tempUnit == "1") "°F" else "°C"
@@ -2574,6 +2575,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 updates["recycle"] = sm.getData(CarConstants.CAR_HVAC_CYCLE_MODE.value) ?: "0"
                 updates["auto"] = sm.getData(CarConstants.CAR_HVAC_AUTO_ENABLE.value) ?: "0"
                 updates["aion"] = sm.getData(CarConstants.CAR_HVAC_ANION_ENABLE.value) ?: "0"
+                updates["maxauto"] = if (sm.isMaxAcActive) "1" else "0"
                 val tempUnit = sm.getData(CarConstants.CAR_CONFIGURE_DEFAULT_TEMP_UNIT.value)
                 updates["tempUnit"] = if (tempUnit == "1") "°F" else "°C"
                 updates["outside_temp"] =

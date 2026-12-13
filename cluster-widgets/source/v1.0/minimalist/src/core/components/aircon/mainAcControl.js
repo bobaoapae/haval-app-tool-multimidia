@@ -133,10 +133,10 @@ export function createAcControlScreen() {
         tempSection.classList.add('is-focused');
     }
 
-    // ── Footer: power / auto / max auto / recycle (no IN/OUT) ──
+    // ── Footer: power / auto / recycle / max (no IN/OUT) ──
     const powerPill = makePill('ac-pill-power', stateManager.get('power') === 1 ? 'AC ON' : 'AC OFF', stateManager.get('power') === 1);
     const autoPill = makePill('ac-pill-auto', 'AUTO', stateManager.get('auto') === 1);
-    const maxAutoPill = makePill('ac-pill-maxauto', 'MAX AUTO', stateManager.get('maxauto') === 1);
+    const maxAutoPill = makePill('ac-pill-maxauto', 'MAX', stateManager.get('maxauto') === 1);
     // Always labeled RECYCLE; green while air is actually recirculating
     const recyclePill = makePill(
         'ac-pill-recycle',
@@ -149,7 +149,7 @@ export function createAcControlScreen() {
         children: [
             div({
                 className: 'ac-footer-pills',
-                children: [powerPill, autoPill, maxAutoPill, recyclePill],
+                children: [powerPill, autoPill, recyclePill, maxAutoPill],
             }),
         ],
     });

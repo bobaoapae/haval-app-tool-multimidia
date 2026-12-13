@@ -1817,3 +1817,16 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 
 - File: `streams/GlFanout.kt` (one line in the SCI branch); docs + `DOCS/handoff/camera-night-shadow-floor.jpg`.
 - Note: Impulse restarted twice at 19:49 before this install (not this session); another session's build may have been replaced.
+
+## Max AC: limite, saída manual e rótulos — 2026-12-13
+
+Arquivos: `managers/MaxAcPolicy.kt` (regras + teste), `ServiceManager.java`, `InstrumentProjector2.kt`,
+`BottomBarUI.kt`, `BottomBarV2Components.kt`, `mainAcControl.js` (Minimalist), `themes-contract-v1.md`.
+Instalado no carro em 2026-12-13 ~18:40 (APK + Minimalist); não commitado. O build do Minimalist
+inclui as mudanças de câmera não commitadas da outra sessão (1.0.13).
+
+Não verificado no carro: ativação com 34 °C, saída ao mexer no ventilador/temperatura e os rótulos
+com o Max AC ligado (cabine abaixo do limite). Conferir `max_ac_end reason=user_change` em
+`cluster-diagnostics`. Risco: mudança vinda do próprio carro até 4 s após uma escrita automática é
+ignorada. Conhecido: se o Impulse reiniciar com o Max AC ligado e a cabine já abaixo do limite, o A/C
+fica em 7/16 °C sem Max AC ativo (visto em 12/12 13:42).
