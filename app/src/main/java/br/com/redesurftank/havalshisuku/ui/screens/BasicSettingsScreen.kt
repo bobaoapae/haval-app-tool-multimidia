@@ -140,18 +140,11 @@ private fun applyLeftNavPaneVisibility(hidden: Boolean) {
                 .start()
 }
 
-/** Label of a [CameraView] choice; [CameraView.DEFAULT] reads differently for a wheel button and the general setting. */
-private fun cameraViewLabel(view: CameraView, forButton: Boolean): String =
-        if (view == CameraView.DEFAULT) {
-                if (forButton) "Padrão (vista geral da câmera)" else "Padrão do carro"
-        } else view.label
-
 /** Pop-up with the 360° camera views (owner, 2026-12-12). */
 @Composable
 private fun CameraViewChoiceDialog(
         title: String,
         selected: CameraView,
-        forButton: Boolean,
         onDismiss: () -> Unit,
         onSelected: (CameraView) -> Unit,
 ) {
@@ -173,11 +166,12 @@ private fun CameraViewChoiceDialog(
                                                         selected = view == selected,
                                                         onClick = { onSelected(view) }
                                                 )
-                                                Text(cameraViewLabel(view, forButton))
+                                                Text(view.label)
                                         }
                                 }
                                 Text(
-                                        "A vista é aplicada quando a câmera abre. Não vale na marcha à ré.",
+                                        "Vale só quando este botão abre a câmera; quando o carro abre sozinho, fica a vista do carro. " +
+                                                "Não vale na marcha à ré.",
                                         color = Color(0xFFB0B8C4),
                                         fontSize = 12.sp,
                                         modifier = Modifier.padding(top = 8.dp)
@@ -214,7 +208,7 @@ private fun SteeringAvmViewRow(
         ) {
                 Column(modifier = Modifier.weight(1f)) {
                         Text("Vista da câmera", color = Color(0xFFB0B8C4), fontSize = 11.sp)
-                        Text(cameraViewLabel(view, forButton = true), color = Color.White, fontSize = 14.sp)
+                        Text(view.label, color = Color.White, fontSize = 14.sp)
                 }
                 Text("ESCOLHER", color = Color(0xFF4A9EFF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
@@ -222,61 +216,11 @@ private fun SteeringAvmViewRow(
                 CameraViewChoiceDialog(
                         title = "Vista ao abrir a câmera",
                         selected = view,
-                        forButton = true,
                         onDismiss = { onShowPicker(false) },
                         onSelected = {
                                 view = it
                                 prefs.edit { putString(prefKey, it.key) }
                                 onShowPicker(false)
-                        }
-                )
-        }
-}
-
-/** General setting: the view whenever the 360° screen opens ([SharedPreferencesKeys.AVM_DEFAULT_VIEW]). */
-@Composable
-private fun AvmDefaultViewSelector() {
-        val prefs = remember {
-                App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-        }
-        var view by remember {
-                mutableStateOf(
-                        CameraView.fromKey(
-                                prefs.getString(SharedPreferencesKeys.AVM_DEFAULT_VIEW.key, CameraView.DEFAULT.key)
-                        )
-                )
-        }
-        var showPicker by remember { mutableStateOf(false) }
-        Row(
-                modifier =
-                        Modifier.fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF2A2F37))
-                                .border(1.dp, Color(0xFF3A3F47), RoundedCornerShape(8.dp))
-                                .clickable { showPicker = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-        ) {
-                Text(
-                        cameraViewLabel(view, forButton = false),
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        modifier = Modifier.weight(1f)
-                )
-                Text("ESCOLHER", color = Color(0xFF4A9EFF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        if (showPicker) {
-                CameraViewChoiceDialog(
-                        title = "Vista da câmera 360° ao abrir",
-                        selected = view,
-                        forButton = false,
-                        onDismiss = { showPicker = false },
-                        onSelected = {
-                                view = it
-                                prefs.edit { putString(SharedPreferencesKeys.AVM_DEFAULT_VIEW.key, it.key) }
-                                showPicker = false
                         }
                 )
         }
@@ -2554,18 +2498,6 @@ fun BasicSettingsTab() {
                                                 )
                                         }
                                 }
-                        ),
-                        SettingItem(
-                                title = "Vista da câmera 360° ao abrir",
-                                group = SettingsGroups.SAFETY,
-                                description =
-                                        "Frente, traseira, uma lateral ou as duas laterais lado a lado. " +
-                                                "Não vale na marcha à ré.",
-                                checked = true,
-                                onCheckedChange = {},
-                                hideSwitch = true,
-                                alwaysShowCustomContent = true,
-                                customContent = { AvmDefaultViewSelector() }
                         ),
                         SettingItem(
                                 title = "Ligar ventilação do banco do motorista com A/C ligado",

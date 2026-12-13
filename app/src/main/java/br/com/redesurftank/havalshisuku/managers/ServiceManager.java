@@ -1752,7 +1752,7 @@ public class ServiceManager {
                 try {
                     if (getData(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue()).equals("0")) {
                         delayNextAVM = true;
-                        // The view this button asks for (DEFAULT = the general setting), applied once open.
+                        // The view this button asks for (DEFAULT = the car's own view), applied once open.
                         CameraViewSelector.requestForNextOpen(CameraView.fromKey(sharedPreferences.getString(
                                 CameraView.slotPrefKey(button, tapType), CameraView.DEFAULT.getKey())));
                         dvr.setAVM(1);

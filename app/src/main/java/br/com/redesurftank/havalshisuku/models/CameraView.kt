@@ -29,13 +29,14 @@ enum class CameraView(val key: String, val label: String, val sel: Int, val indi
             "steeringAvmView_b${button}_${tapType.lowercase()}"
 
         /**
-         * The view to ask for when the 360° screen opens: the wheel button's own choice, else the general
-         * setting. Never in reverse: the car's rear view stays as the car shows it.
+         * The view to ask for when the 360° screen opens: only the wheel button's own choice ([buttonView] is null
+         * when the car opened the screen by itself, which keeps the car's view). Never in reverse: the car's rear
+         * view stays as the car shows it.
          */
         @JvmStatic
-        fun resolve(buttonView: CameraView?, generalView: CameraView, gear: String?): CameraView {
+        fun resolve(buttonView: CameraView?, gear: String?): CameraView {
             if (gear == GEAR_REVERSE) return DEFAULT
-            return if (buttonView != null && buttonView != DEFAULT) buttonView else generalView
+            return buttonView ?: DEFAULT
         }
     }
 }

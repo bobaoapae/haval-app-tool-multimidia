@@ -38,6 +38,7 @@
 - Settings: "Vista da câmera 360° ao abrir" (Segurança); picking "Abrir a camera sem interrupções" for a wheel button pops up the view choice.
 - Fix: theme bridge `TRIGGER_AVM_CAMERA` passed the enum name, so it never opened the camera; now passes the key (button 0 = general view).
 - Tests: `CameraViewTest`. Car validation: see HANDOFF.
+- 2026-12-13 (owner): general setting removed (`AVM_DEFAULT_VIEW` / `avmDefaultView`). Only a wheel-button open changes the view; when the car opens the camera by itself (R, radar, OEM button, theme `TRIGGER_AVM_CAMERA`) its own view stays. `CameraView.resolve(buttonView, gear)`; `CameraViewTest` 7 tests updated.
 
 ## 2026-12-12 — 360° camera view select (investigation, no code)
 

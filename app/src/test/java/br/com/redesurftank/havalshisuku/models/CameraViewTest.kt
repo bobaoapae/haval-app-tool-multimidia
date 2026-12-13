@@ -5,25 +5,27 @@ import org.junit.Test
 
 class CameraViewTest {
     @Test
-    fun buttonViewWinsOverGeneralSetting() {
-        assertEquals(CameraView.FRONT, CameraView.resolve(CameraView.FRONT, CameraView.SIDES, "3"))
+    fun buttonViewIsApplied() {
+        assertEquals(CameraView.FRONT, CameraView.resolve(CameraView.FRONT, "3"))
+        assertEquals(CameraView.SIDES, CameraView.resolve(CameraView.SIDES, "2"))
     }
 
     @Test
-    fun buttonDefaultFallsBackToGeneralSetting() {
-        assertEquals(CameraView.SIDES, CameraView.resolve(CameraView.DEFAULT, CameraView.SIDES, "3"))
-        assertEquals(CameraView.SIDES, CameraView.resolve(null, CameraView.SIDES, "2"))
+    fun carOpeningByItselfKeepsTheCarView() {
+        // Owner, 2026-12-13: no button request = the car chose the view; never override it.
+        assertEquals(CameraView.DEFAULT, CameraView.resolve(null, "3"))
+        assertEquals(CameraView.DEFAULT, CameraView.resolve(null, "2"))
+    }
+
+    @Test
+    fun buttonDefaultKeepsTheCarView() {
+        assertEquals(CameraView.DEFAULT, CameraView.resolve(CameraView.DEFAULT, "3"))
     }
 
     @Test
     fun nothingInReverse() {
-        assertEquals(CameraView.DEFAULT, CameraView.resolve(CameraView.SIDES, CameraView.FRONT, CameraView.GEAR_REVERSE))
-        assertEquals(CameraView.DEFAULT, CameraView.resolve(null, CameraView.SIDES, "4"))
-    }
-
-    @Test
-    fun bothDefaultLeavesTheCarView() {
-        assertEquals(CameraView.DEFAULT, CameraView.resolve(null, CameraView.DEFAULT, "3"))
+        assertEquals(CameraView.DEFAULT, CameraView.resolve(CameraView.SIDES, CameraView.GEAR_REVERSE))
+        assertEquals(CameraView.DEFAULT, CameraView.resolve(CameraView.FRONT, "4"))
     }
 
     @Test
