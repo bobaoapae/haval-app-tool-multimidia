@@ -139,7 +139,8 @@ object HudOverlayController {
                 return@post
             }
             endDemo()
-            if (wanted()) publish() else closeHosts()
+            // Also when nothing is wanted any more: publish() stops the map feed, then closes.
+            publish()
         }
     }
 

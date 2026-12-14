@@ -12,7 +12,11 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.SplashActivity
 import br.com.redesurftank.havalshisuku.ambientlight.AmbientLightService
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
+import br.com.redesurftank.havalshisuku.hud.HudOverlayController
+import br.com.redesurftank.havalshisuku.hud.HudOverlaySettings
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
+import br.com.redesurftank.havalshisuku.radar.RadarManager
+import br.com.redesurftank.havalshisuku.radar.RadarSettings
 import br.com.redesurftank.havalshisuku.services.BottomBarService
 import br.com.redesurftank.havalshisuku.services.ForegroundService
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
@@ -150,15 +154,22 @@ object StealthModeManager {
             SharedPreferencesKeys.MOBILE_DATA_BLOCK_ON_WIFI,
             SharedPreferencesKeys.MOBILE_DATA_BLOCK_ON_PROJECTION,
             SharedPreferencesKeys.BLOCK_DATATRACK_TELEMETRY,
+            // --- Alerta de radar (cartão no HUD e no tema, bipes) ---
+            SharedPreferencesKeys.RADAR_ENABLED,
             // --- Aviso de voz do cinto: o duck da música é ativação própria ---
         )
 
     /**
-     * A única preferência de ativação que não é booleana: o pacote que o cluster abre sozinho no
-     * startup (InstrumentProjector2.triggerAutoLaunch). Vazio = não abre nada. Sem isto, um app
-     * configurado subiria no painel depois de um ciclo de ignição — o pior tipo de denúncia.
+     * Preferências de ativação que não são booleanas; vazio = desligado.
+     * - pacote que o cluster abre sozinho no startup (InstrumentProjector2.triggerAutoLaunch): sem
+     *   isto, um app configurado subiria no painel depois de um ciclo de ignição;
+     * - estilo do HUD: vazio cai no "original", em que o Impulse não desenha nada no HUD.
      */
-    private val CLEAR_ON_ENTER = listOf(SharedPreferencesKeys.DEFAULT_DISPLAY_APP_PACKAGE)
+    private val CLEAR_ON_ENTER =
+        listOf(
+            SharedPreferencesKeys.DEFAULT_DISPLAY_APP_PACKAGE,
+            SharedPreferencesKeys.HUD_PRESET
+        )
 
     /**
      * A ÚNICA exclusão da varredura de apps de terceiros: o próprio Impulse.
@@ -462,6 +473,23 @@ object StealthModeManager {
     /** Apaga o retrato. O modo não deve deixar lixo para trás. */
     private fun clearSnapshot() {
         prefs().edit().remove(SharedPreferencesKeys.STEALTH_PREFS_SNAPSHOT.key).commit()
+    }
+
+    /** HUD e radar guardam a config em memória: avisá-los quando as preferências mudam por aqui. */
+    private fun reapplyHudAndRadar() {
+        RadarManager.applyConfig(RadarSettings.load())
+        HudOverlayController.setConfig(HudOverlaySettings.load())
+    }
+
+    /**
+     * Chamado no boot, antes de o HUD e o radar subirem. Um carro que já estava no modo quando o
+     * app foi atualizado nunca passou pelo desligamento das chaves novas; repete o desligamento.
+     * O retrato tirado na entrada continua valendo para a volta.
+     */
+    @JvmStatic
+    fun enforceOffState() {
+        if (!isActive()) return
+        step("enforce_off_state") { disableFeaturePreferences() }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -778,6 +806,7 @@ object StealthModeManager {
 
         step("set_flag") { setActive(true) }
         step("disable_feature_prefs") { disableFeaturePreferences() }
+        step("close_hud_and_radar") { reapplyHudAndRadar() }
         step("hide_launcher_icon") { setLauncherIconEnabled(appContext, false) }
 
         // Agora força a aplicação do estado desligado pelos mesmos pontos do boot.
@@ -870,6 +899,7 @@ object StealthModeManager {
         var restored = false
         step("restore_prefs") { restored = restorePreferences() }
         step("clear_snapshot") { clearSnapshot() }
+        step("restore_hud_and_radar") { reapplyHudAndRadar() }
         // Devolve os botões ao que as preferências do usuário mandam (pode ser função nativa).
         step("restore_steering_integration") {
             ServiceManager.getInstance().ensureSteeringWheelButtonIntegration()
