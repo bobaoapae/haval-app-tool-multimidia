@@ -48,6 +48,7 @@ object CarPlayClusterController {
         if (!started.compareAndSet(false, true)) return
         br.com.redesurftank.havalshisuku.streams.CarPlayHubMap.start()
         CarPlayClusterVideoHost.start()
+        br.com.redesurftank.havalshisuku.projectors.CarPlayTurnCard.start()
         CarPlayNavigationMonitor.addStateListener {
             BottomBarState.publishCarPlaySession(CarPlayNavigationMonitor.isSessionActive())
             main.post { reconcile("carplay_state") }

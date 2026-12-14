@@ -233,6 +233,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         TbtHostCard(outerContext, preferences) { event, details -> logClusterPerfEvent(event, details) }
     }
     private val tbtSampleHandler: () -> Boolean = { tbtHostCard.showSample(webView) }
+    private val turnCardListener: () -> Unit = { tbtHostCard.onPicture(webView) }
     // Frosted glass of the card over a projection map (it cannot come from CSS there).
     private var cardFrost: ClusterCardFrost? = null
     // A debug build's external HTML has no manifest, so it keeps its own turn-by-turn card.
@@ -1584,6 +1585,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         handler.post(watchdogRunnable)
         preferences.registerOnSharedPreferenceChangeListener(prefsListener)
         TbtHostCard.sampleHandler = tbtSampleHandler
+        CarPlayTurnCard.listener = turnCardListener
         bridgePrefsListener = br.com.redesurftank.havalshisuku.bridge.PreferencePushListener(this@InstrumentProjector2) { virtualKey, value ->
             themeBridge?.pushOnDataChanged(virtualKey, value)
         }
@@ -1681,6 +1683,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         CarPlayClusterVideoHost.detachParent()
         ClusterCameraHost.detachParent()
         if (TbtHostCard.sampleHandler === tbtSampleHandler) TbtHostCard.sampleHandler = null
+        if (CarPlayTurnCard.listener === turnCardListener) CarPlayTurnCard.listener = null
         tbtHostCard.clear()
 
         // Hardening: Explicitly destroy WebView to prevent leaks and broken channels

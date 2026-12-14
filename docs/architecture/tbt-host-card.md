@@ -363,3 +363,11 @@ The card always uses the defaults: Topo (960, 80), 100 %, `glass` at 70 % with t
 - TODO: find out why the choices didn't show on the car (configure() not reaching the cluster
   page, the frost/theme CSS overriding the host styles, or the card being redrawn by a theme), then
   bring back the button (return `readCustomized` from `read`).
+
+## 13. The phone's own card, for apps without guidance data (2026-12-14)
+
+Waze on CarPlay sends no directions, but the iPhone draws its turn card as a small picture stream
+(carplay-early-mount-cluster.md, "Map and turn card together"). `window.__impulseTbt.setPicture({src, w, h} | null)`
+shows that picture (inline PNG only) in the same glass card, at 1.5x and at most 485x150, with the other columns hidden
+(`.is-picture`). Order: sample, radar, guidance data, picture. It follows the navigation switch in Telas. Host card
+only: a theme that draws its own card does not get it. No bridge method, key or manifest change.

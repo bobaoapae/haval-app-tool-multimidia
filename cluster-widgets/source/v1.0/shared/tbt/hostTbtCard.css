@@ -75,6 +75,29 @@
   border-color: rgba(229, 57, 53, 0.9);
 }
 
+/* The phone's own turn card (apps without guidance data, e.g. Waze): its picture alone, in the same glass. */
+#impulse-tbt-host .impulse-tbt-picture {
+  display: none;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture {
+  width: auto;
+  min-width: 300px;
+  min-height: 0;
+  padding: 20px 32px;
+  align-items: center;
+  justify-content: center;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture > * {
+  display: none !important;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture > .impulse-tbt-picture {
+  display: block !important;
+  flex: 0 0 auto;
+}
+
 /* The arrival clock uses the theme's green; a theme without one gets it here. */
 #impulse-tbt-host .dashboard-tbt-metric.is-arrival .dashboard-tbt-metric-value {
   color: var(--color-green, #00ff88);

@@ -39,6 +39,17 @@
 
 # Theme study handoff — 2026-10-12
 
+## 2026-12-14 - Cartao de manobra do Waze (CarPlay) no cluster
+
+Estado: codigo pronto (cluster e HUD), no v10; **instalado no carro 2026-12-14 18:27** (e258bffa + esta mudanca):
+helper novo montado com `card=1`, socket `impulse_cp_card` aberto, HUD e projetores no ar, sem crash. Duas telas extras provadas no carro com o helper novo
+montado a mao de manha; arquivos de teste removidos.
+Recepcao, decoder e desenho do HUD provados no carro com a captura, sem iPhone.
+Proximos passos (com o iPhone): rota no Waze, ver `carplay_turn_card` no log; sair e voltar ao
+CarPlay; Google Maps deve manter o card normal; conferir o HUD no vidro; depois dirigir.
+Riscos: iPhone recusar a segunda tela (cai para so o mapa); iPhone nao responder ao pedido de key frame.
+Detalhes: docs/architecture/carplay-early-mount-cluster.md e tbt-host-card.md secao 13.
+
 ## Scope
 
 Draft PR to `preview`, based on `681bf61f052f746ccd792d5186d88a9e20a28cfc`. Add Starlight revision 10 as a development-only study and explicit contract-fixture laboratory. Obsidian is being handled in a separate PR by the owner's existing workflow and is excluded from this Starlight change.

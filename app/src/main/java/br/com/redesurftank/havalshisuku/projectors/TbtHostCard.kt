@@ -53,6 +53,7 @@ internal class TbtHostCard(
             append("t.configure(").append(config).append(");")
             append("t.update(").append(JSONObject.quote(shownDirections(currentDirections()))).append(");")
             append("t.setRadar(").append(JSONObject.quote(currentRadar())).append(");")
+            append("t.setPicture(").append(shownPicture()).append(");")
             append("})();")
         }
         webView.evaluateJavascript(js, null)
@@ -69,12 +70,20 @@ internal class TbtHostCard(
         }
     }
 
+    /** [CarPlayTurnCard] has a new picture, or none, of the phone's own turn card. */
+    fun onPicture(webView: WebView?) {
+        if (webView == null || webView !== injectedInto) return
+        call(webView, "setPicture", shownPicture())
+    }
+
     /** A Telas setting changed: apply it at once, without a reload. */
     fun onPreferenceChanged(webView: WebView?, key: String?) {
         if (webView == null || webView !== injectedInto || key == null) return
         when (key) {
-            SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key ->
+            SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key -> {
                 call(webView, "update", JSONObject.quote(shownDirections(currentDirections())))
+                call(webView, "setPicture", shownPicture())
+            }
             in TbtHostCardSettings.LAYOUT_KEYS -> {
                 val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences))
                 call(webView, "configure", config)
@@ -105,6 +114,8 @@ internal class TbtHostCard(
     // The same gate ThemeBridgeImpl.forTheme applies to themes that draw their own card.
     private fun shownDirections(value: String): String =
         if (isEnabled()) value else AndroidAutoClusterController.INACTIVE_DIRECTIONS_JSON
+
+    private fun shownPicture(): String = if (isEnabled()) CarPlayTurnCard.json else "null"
 
     private fun currentDirections(): String = AndroidAutoClusterController.snapshotDirectionsJson()
 

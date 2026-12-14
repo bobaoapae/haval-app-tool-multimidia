@@ -247,7 +247,7 @@ opens the map on guidance **or** that state, with every other gate unchanged. HU
 - Full layout, tried by hand 12-12 19:52: with `url=maps:/car/instrumentcluster` the stream also carries Waze's own
   turn card (arrow + distance), as a picture only. Not built; the owner does not want picture reading for now.
 
-## Waze turn data: open investigation (2026-12-12)
+## Waze turn data: open investigation (2026-12-12/13)
 
 A photo from another owner (iPhone, route said to be in Waze, Impulse disabled) shows an arrow, distance and street
 on the factory cluster. With Impulse enabled again the arrows were gone. Our car has received no Waze turn data.
@@ -261,19 +261,70 @@ stop/start did nothing while the OEM app was registered.
 A fresh connection registers for 3 s first, because the service does not report a trip that is already running.
 Trace: `carplay_guidance_trace kind=request action=REGISTER|UNREGISTER`.
 
-Car results, all in P:
+Car results, all in P unless noted:
 
 | Test | Result |
 |---|---|
-| 1. Request at route start (20:17:19), cluster display on | Waze sent nothing in over a minute |
-| 2. Same, `advertise=0`, new iPhone session (route 20:20:33) | nothing by 20:21:29, with Waze showing a turn on D0 |
+| 1. 12-12, Waze, request at route start (20:17:19), cluster display on | nothing in over a minute |
+| 2. 12-12, Waze, `advertise=0`, new iPhone session (20:20:33) | nothing by 20:21:29, with a turn shown on D0 |
+| 3. 12-13, Waze, normal Impulse (19:27:57) | nothing in over two minutes |
+| 4. 12-13, Waze, **factory CarPlay files** (bind mounts off, no helper), new route (19:35:25) | nothing in almost two minutes |
+| 5. 12-13, Google Maps, factory files, nothing navigating before (19:40:28) | route data 0.03 s after the request |
+| 6. 12-13, Google Maps, normal Impulse, nothing navigating before (19:43:39) | route data at once; at 19:48:39 full data (left, 1800 m, road name), `carplay_navigation active=true` |
+| 7. 12-14, Waze, **Modo Concessionaria** (head unit restarted, no CarPlay mounts), new route (09:32:19) | nothing in 27 s; no arrows on the factory cluster, with "left 10 m" shown on D0 |
 
-So neither the early request nor the cluster display explains it. **Not verified: that Google/Apple Maps still sends
-guidance with this change.** Until that control passes, both results above are inconclusive and a regression of the
-Maps HUD/TBT is possible.
+So requesting at route start works (5, 6), and Waze on this iPhone sends no guidance with or without Impulse's
+CarPlay files (3, 4, 7). In tests 4 and 7 Impulse itself was still running and registered as a guidance listener
+(`CarPlayNavigationMonitor` is started ungated, in that mode too).
 
-Next, in order: the Maps control; Waze while driving; Waze with Impulse disabled; iOS and Waze versions on both
-phones; whether the other owner's route really was in Waze.
+While parked, Maps sends manoeuvre 11 (start of route) without distance or road; the card and HUD stay off until a
+real turn arrives. That is normal.
+
+Still open: Waze while driving; Impulse not running at all; iOS and Waze versions on both phones; whether the other
+owner's route really was in Waze (Waze and Google Maps can both have a route running at the same time, and then the
+Maps turns arrive while Waze is on screen).
+
+**Turn card without turn data (proven by hand 12-14 09:44, parked; not built):** with
+`url=maps:/car/instrumentcluster/instructioncard` the phone streams only Waze's turn card: white arrow and distance
+("U-turn, 50 m") on plain black, no map, 1920x720, live 0.3 s after the stream started. In the D3 capture the card was
+about x 580-760, y 330-390. Guidance callbacks stayed silent as before. The map page was put back at 09:45 and checked
+at 09:46 (Waze map live on D3). It is a picture: no arrow/distance/street values for the themes.
+
+### Map and turn card together (2026-12-14: both streams proven on the car; app part installed 18:27, live iPhone test pending)
+
+The iPhone accepts **two** alternate displays in one session (car 09:55, parked): 1920x720 `instrumentcluster/map` and
+640x240 `instrumentcluster/instructioncard` (98x37 mm). Both streams (type 111, told apart by uuid) opened by
+themselves before the main screen. The card's stream sent 12 frames (2 KB) and then nothing until it changes; the map
+was unaffected. With 960x360 in the same mm the phone drew the card at the same pixel size (arrow ~55 px), so a bigger
+display gives no sharper card.
+
+- Helper (`impulse_cp_cluster.c`): `card=1` lists the second display; stream, socket (`impulse_cp_card`), key frames and
+  capture are per display (`struct channel`). If the phone refuses the session, the card is dropped first and the map's
+  variant is tried again; a bad card config never costs the map.
+- `CarPlayTurnCard`: own link and decoder (no Surface; newest frame only, at most 5 per second), runs only while
+  `CarPlayTurnCardPolicy` wants it: session, phone navigating, CarPlay owns navigation, and **no guidance data**
+  (`CarPlayNavigationMonitor.guidanceSeen`) after 2 s. Google/Apple Maps keep the normal card.
+- Frames since the last key frame are kept (`frames`) and the decoder reads them at its own pace. The first version
+  dropped a frame when the decoder was not ready within 30 ms: at 40 ms between frames the card stayed blank (replay,
+  12-14 18:00). It asks for a key frame only when it has none, or after 300 frames without one.
+- The same picture goes to the HUD (`HudOverlayController.onPicture`): where the arrow and distance go, at most 128 px
+  wide and clear of the arcs (`HudOverlayModel.picturePlacement`), multiplied by the HUD text colour. Guidance data, a
+  radar alert, the HUD's navigation switch and the Original layout hide it. "Show the turn from X m" cannot apply: the
+  distance is inside the picture.
+- The picture is trimmed to what is drawn, black becomes transparent, and goes as an inline PNG (~3.5 KB) to the host
+  card (`setPicture`, tbt-host-card.md section 13) when it really changed. Nothing is read from the picture.
+- Trace: `carplay_turn_card` (config, decoder_start, picture, shown, hidden, decoder_failed).
+
+Proven on the car without the iPhone (12-14 18:00-18:25): the captured 640x240 stream, sent through the real socket to
+this code in a separate process (app_process, uid 1000, hardware decoder), at 5, 33, 40 and 200 ms between frames: the
+last picture came out 13-150 ms after its frame, with one key frame request, and was drawn by the HUD renderer.
+
+Not verified: the installed app with a live iPhone (demand policy, both screens at once); whether the phone answers a
+key frame request for a card that does not change; while driving, with lanes or a street name; a main screen restart
+(leaving and reopening CarPlay); other iPhones; the card on the real HUD glass.
+
+In "Modo Concessionaria" on 12-14, Google Maps also showed nothing on the factory cluster while parked; it had sent
+only manoeuvre 11 without distance (09:34:13), so this says nothing about a moving car.
 
 ## D0 black with a live session: the OEM decoder stuck (car 12-12, cause unknown)
 

@@ -17,6 +17,7 @@ import br.com.redesurftank.havalshisuku.managers.PowerFlowMapper
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.models.PowerFlow
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -224,6 +225,19 @@ object HudOverlayController {
         }
     }
 
+    // ---- the phone's own turn card ----
+
+    private var picture: CarPlayTurnCardPolicy.Picture? = null
+
+    /** CarPlayTurnCard: the card the phone draws when its app sends no guidance (null = none). Any thread. */
+    fun onPicture(update: CarPlayTurnCardPolicy.Picture?) {
+        main.post {
+            if (update == picture) return@post
+            picture = update
+            publish()
+        }
+    }
+
     // ---- car data ----
 
     private fun seedFromCache() {
@@ -349,7 +363,8 @@ object HudOverlayController {
             // A demo is a moving drive even with the car parked. Otherwise the real speed:
             // 0 hides the blue approach chevrons.
             speedKmh = if (demoDriveStartMs != 0L || demoMapStartMs != 0L) DEMO_DRIVE_SPEED_MPS * 3.6 else speedKmh,
-            scriptedDemo = demoDriveStartMs != 0L
+            scriptedDemo = demoDriveStartMs != 0L,
+            picture = picture
         )
     }
 

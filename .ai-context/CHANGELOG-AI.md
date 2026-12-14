@@ -3,6 +3,20 @@
 - `CameraGuideLines.wanted` now also shows the lines in R and while the cluster camera is `birdseye`/`full`; `ClusterCameraHost` reports the view. No theme or bridge change.
 - Validated: `CameraGuideLinesTest` 3/3 and `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Installed 17:59 in P; lines seen on the 360° view.
 
+## 2026-12-14 - CarPlay: cartao de manobra do Waze ao lado do mapa e no HUD (instalado 18:27, sem teste com iPhone)
+
+- O iPhone aceitou duas telas extras na mesma sessao (carro, 09:55, parado): mapa 1920x720 e cartao de manobra 640x240.
+- Helper nativo: `card=1`, um canal por tela (stream, socket, key frame). Recusa do iPhone tira primeiro o cartao.
+- HUD: a mesma imagem no lugar da seta/distancia (`HudOverlayController.onPicture`, `picturePlacement`), so sem
+  orientacao com dados e sem radar; segue a cor do texto do HUD.
+- Decoder: guarda os quadros desde o ultimo key frame (a 1a versao perdia quadro a 40 ms e o cartao ficava vazio).
+  Replay da captura real no hardware do carro, processo separado: ok a 5/33/40/200 ms.
+- App: `CarPlayTurnCard` + `CarPlayTurnCardPolicy`; so quando o app de navegacao nao manda dados (Waze). Desenho no card
+  do host (`setPicture`), abaixo de radar e de orientacao com dados.
+- Validacao: build debug ok em copia limpa (HEAD e258bffa + esta mudanca); 1226 testes, 11 falhas ja conhecidas no
+  Windows (CarPlayBootstrapRootTest, CarPlaySafetyPublicationGateTest, SteeringWheelNativeConfigSourceContractTest); `check-host-tbt-card.mjs` 12/12.
+  Render do card sobre a captura real do D3. App instalado no carro 18:27; falta o teste com o iPhone.
+
 ## 2026-12-14 — Modo Concessionária now turns off the HUD and the radar alert
 
 - Bug: the mode kept `hudPreset` (a string) and `radarEnabled` (no `ENABLE_` prefix), so the HUD overlay and radar stayed on.

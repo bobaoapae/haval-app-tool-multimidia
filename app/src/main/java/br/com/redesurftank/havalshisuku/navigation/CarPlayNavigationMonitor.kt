@@ -80,6 +80,9 @@ object CarPlayNavigationMonitor {
     /** The phone navigates, with or without guidance (CarPlay's own state). For the map only. */
     @Volatile var phoneNavigating: Boolean = false
         private set
+    /** The navigating app reports a route of its own. Stays false for one that sends none (Waze): CarPlayTurnCard. */
+    @Volatile var guidanceSeen: Boolean = false
+        private set
     @Volatile private var sessionValue: String = AndroidAutoTelemetryKeys.SESSION_STOPPED
 
     fun currentSessionValue(): String = sessionValue
@@ -304,6 +307,7 @@ object CarPlayNavigationMonitor {
 
     private fun publishPhoneNavigating(reason: String) {
         phoneNavigating = appState.phoneNavigating
+        guidanceSeen = false // a new trip, or none
         ClusterPersistentEventLogger.log("carplay_phone_navigating", mapOf(
             "active" to phoneNavigating, "reason" to reason, "guidance" to navigationActive))
         notifyState()
@@ -316,6 +320,10 @@ object CarPlayNavigationMonitor {
         // arrives: every state change, plus the first samples. Presence only, never road names.
         val state = raw?.mRouteGuidanceState ?: -1
         if (state > 0) request.onRouteSeen()
+        if (guidanceSeen != (state > 0)) {
+            guidanceSeen = state > 0
+            notifyState()
+        }
         val maneuver = raw?.mManeuverType ?: -1
         // State or maneuver change, plus the first samples: enough to check each mapped arrow and
         // the time unit against what the phone shows (CarPlayManeuvers).

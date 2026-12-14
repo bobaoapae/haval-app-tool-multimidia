@@ -1,6 +1,7 @@
 package br.com.redesurftank.havalshisuku.hud
 
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import kotlin.math.roundToInt
 
 /**
@@ -1099,6 +1100,8 @@ object HudOverlayModel {
         val arcs: Boolean = false,
         /** Speed camera ahead: the card in the turn-by-turn box. On Navegação AR the map stays. */
         val radar: Radar? = null,
+        /** The phone's own turn card, where the arrow and distance go, for apps that send no guidance (Waze). */
+        val picture: CarPlayTurnCardPolicy.Picture? = null,
         /** Three-digit speed: the wide arcs (see [wideArcs]). */
         val wideArcs: Boolean = false,
         /** Approach chevrons above the speed (null = none). */
@@ -1286,6 +1289,19 @@ object HudOverlayModel {
     const val RADAR_VALUE_SIZE = 22f
     const val RADAR_UNIT_SIZE = 14f
     const val RADAR_TOP = TBT_TOP + (TBT_BOTTOM - TBT_TOP - (RADAR_SIGN + RADAR_TEXT_GAP)) / 2
+
+    /** Centre row of the phone's turn card: the big arrow's, also the AR column's icon and distance. */
+    const val PICTURE_CENTER_Y = (TBT_TOP + TBT_BOTTOM) / 2
+    /** Waze's arrow and distance (177x60) end up 43 px tall: next to the speed, not competing with it. */
+    const val PICTURE_MAX_WIDTH = 128f
+
+    /** Left, top and scale of a [width]x[height] turn card: at most its own size, clear of the arcs. */
+    fun picturePlacement(width: Int, height: Int, arcs: Boolean, wideArcs: Boolean): Triple<Float, Float, Float> {
+        val tall = minOf(height.toFloat(), TBT_BOTTOM - TBT_TOP)
+        val right = if (arcs) columnRightAt(PICTURE_CENTER_Y + tall / 2, tall, wideArcs) else BOX_RIGHT
+        val scale = minOf(1f, tall / height, minOf(PICTURE_MAX_WIDTH, right - TRIP_MIN_LEFT) / width)
+        return Triple(columnLeft(width * scale, right), PICTURE_CENTER_Y - height * scale / 2, scale)
+    }
 
     /** "350" + "m", or "1.2" + "km" from 1 km, as the turn-by-turn distance reads. */
     fun radarDistance(meters: Int): Pair<String, String> {
@@ -1543,7 +1559,8 @@ object HudOverlayModel {
         mapProgress: Float = 0f,
         onRoundabout: Boolean = false,
         speedKmh: Double = 1.0,
-        scriptedDemo: Boolean = false
+        scriptedDemo: Boolean = false,
+        picture: CarPlayTurnCardPolicy.Picture? = null
     ): Frame {
         // "Original" layout: the window is only up for the radar, so draw nothing else.
         if (!config.active) return Frame(tbt = null, powerPercent = null, rpmTenths = null, radar = radar, colors = config.colors.resolved())
@@ -1597,6 +1614,7 @@ object HudOverlayModel {
             rpmTenths = if (config.rpmBar && config.gauges != Gauges.NONE) rpmTenths else null,
             arcs = config.arcs,
             radar = radar,
+            picture = picture.takeIf { config.navigation && radar == null && tbt == null },
             wideArcs = wideArcs,
             chevrons = if (config.chevrons) {
                 chevronsFor(tbt, speedKmh, scriptedDemo, config.chevronsAlways, config.chevronsAlways && config.chevronsEvenHidden)

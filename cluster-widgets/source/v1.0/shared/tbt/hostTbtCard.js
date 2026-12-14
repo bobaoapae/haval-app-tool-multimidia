@@ -46,6 +46,22 @@ export function normalizeHostTbtConfig(raw) {
     };
 }
 
+// The phone's own turn card (CarPlayTurnCard.kt): drawn larger than the phone sends it, inside the card's width.
+const PICTURE_SCALE = 1.5;
+const PICTURE_MAX_WIDTH = 485;
+const PICTURE_MAX_HEIGHT = 150;
+
+/** `{src, w, h}` as `{src, width, height}` at the size it is shown, or null. Only an inline PNG is accepted. */
+export function parseTurnPicture(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const src = String(raw.src);
+    const w = Number(raw.w);
+    const h = Number(raw.h);
+    if (!src.startsWith('data:image/png;base64,') || !(w > 0) || !(h > 0)) return null;
+    const scale = Math.min(PICTURE_SCALE, PICTURE_MAX_WIDTH / w, PICTURE_MAX_HEIGHT / h);
+    return { src, width: Math.round(w * scale), height: Math.round(h * scale) };
+}
+
 /**
  * Installs the host card once per page and returns its API. `baseCss` is the
  * shared tbtCard.css: it goes first in <head>, so the theme's own copy and
@@ -68,11 +84,15 @@ export function installHostTbtCard(win, doc, baseCss, hostCss) {
     const container = doc.createElement('div');
     container.id = HOST_TBT_CONTAINER_ID;
     const card = createTbtCard();
+    const pictureView = doc.createElement('img');
+    pictureView.className = 'impulse-tbt-picture';
+    card.element.appendChild(pictureView);
     container.appendChild(card.element);
 
     let config = normalizeHostTbtConfig(null);
     let directions = { active: false };
     let radar = null;
+    let picture = null;
     let sampleUntil = 0;
     let sampleTimer = null;
 
@@ -92,14 +112,28 @@ export function installHostTbtCard(win, doc, baseCss, hostCss) {
         strip.transform = config.scale === 1 ? 'translateX(-50%)' : `translateX(-50%) scale(${config.scale})`;
     };
 
+    // Apps without guidance data (Waze on CarPlay): the phone's picture, never over guidance, radar or the sample.
+    const renderPicture = () => {
+        const guiding = directions.active === true || directions.active === 'true';
+        const show = !!picture && !guiding && !radar && !sampleTimer;
+        card.element.classList.toggle('is-picture', show);
+        if (!show) return;
+        if (pictureView.src !== picture.src) pictureView.src = picture.src;
+        pictureView.style.width = `${picture.width}px`;
+        pictureView.style.height = `${picture.height}px`;
+        card.element.style.display = 'flex';
+    };
+
     // While the sample shows, real pushes are kept and drawn when it ends.
     const renderDirections = () => {
         ensureAttached();
         if (!sampleTimer) card.update(directions);
+        renderPicture();
     };
     const renderRadar = () => {
         ensureAttached();
         if (!sampleTimer) card.setRadar(radar);
+        renderPicture();
     };
 
     const api = {
@@ -117,12 +151,18 @@ export function installHostTbtCard(win, doc, baseCss, hostCss) {
             if (radar && radar.active !== true && radar.active !== 'true') radar = null;
             renderRadar();
         },
+        /** The phone's own turn card, `{src, w, h}` or null. */
+        setPicture(raw) {
+            picture = parseTurnPicture(raw);
+            renderDirections();
+        },
         /** Sample maneuver for `ms`, then back to the real guidance. */
         showSample(ms) {
             const duration = Math.max(1000, Math.min(60000, Number(ms) || 15000));
             if (sampleTimer) win.clearTimeout(sampleTimer);
             ensureAttached();
             card.setRadar(null);
+            card.element.classList.remove('is-picture');
             card.update(SAMPLE_DIRECTIONS);
             sampleUntil = Date.now() + duration;
             sampleTimer = win.setTimeout(() => {
@@ -139,7 +179,8 @@ export function installHostTbtCard(win, doc, baseCss, hostCss) {
                 attached: container.isConnected === true,
                 sampling: sampleUntil > Date.now(),
                 directionsActive: directions.active === true || directions.active === 'true',
-                radarActive: !!radar
+                radarActive: !!radar,
+                picture: card.element.classList.contains('is-picture')
             };
         }
     };

@@ -20,6 +20,9 @@
 //     The OEM initialize is deferred from Create to Start (same thread, back to back), because the
 //     stream type is only known at Start.
 //
+// A second alternate display (card=1) carries only the navigation app's turn card, for apps that send no route
+// guidance (Waze). Same rules, its own uuid, stream and socket; a phone that refuses it keeps the map.
+//
 // It never aborts the host: any unexpected layout leaves CarPlay stock and is reported.
 
 #define _GNU_SOURCE
@@ -35,6 +38,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <errno.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -49,9 +53,11 @@
 #endif
 #define FLAG IMPULSE_DIR ".enable"
 #define STATUS IMPULSE_DIR "/status.log"
-#define CAPTURE IMPULSE_DIR "/alt.h264"
 #ifndef IMPULSE_SOCKET
 #define IMPULSE_SOCKET "impulse_cp_cluster"  // abstract name, served by Impulse (CarPlayClusterVideoHost)
+#endif
+#ifndef IMPULSE_CARD_SOCKET
+#define IMPULSE_CARD_SOCKET "impulse_cp_card"  // the turn card's stream, served by CarPlayTurnCardHost
 #endif
 
 #define STREAM_TYPE_ALT 111u
@@ -99,7 +105,12 @@ static struct {
     int initial_url;
     char uuid[64];
     char url[128];
-} cfg = { 0, 1, 0, 292, 110, 30, 0, 0, 0, 0, 0, 0, 0, 0, "b0c5e7d2-6f1a-4c39-8e24-91d7a3f05c68", "" };
+    long card, card_width, card_height, card_width_mm, card_height_mm;  // the turn card's display, 0 = none
+    char card_uuid[64];
+    char card_url[128];
+} cfg = { .advertise = 1, .width_mm = 292, .height_mm = 110, .fps = 30, .uuid = "b0c5e7d2-6f1a-4c39-8e24-91d7a3f05c68",
+    .card_width = 640, .card_height = 240, .card_width_mm = 98, .card_height_mm = 37,
+    .card_uuid = "5d2f9a16-3b74-4e0c-a1d8-7c46e2b9035f", .card_url = "maps:/car/instrumentcluster/instructioncard" };
 
 // What is offered to the phone, in the order tried. A refused variant is never tried again in this process.
 // main_areas: the main display also declares a safe area above the bottom bar.
@@ -131,6 +142,12 @@ static void config_line(char* line) {
     else if (!strcmp(line, "initial_url")) cfg.initial_url = number != 0;
     else if (!strcmp(line, "url")) snprintf(cfg.url, sizeof cfg.url, "%s", value);
     else if (!strcmp(line, "uuid")) snprintf(cfg.uuid, sizeof cfg.uuid, "%s", value);
+    else if (!strcmp(line, "card")) cfg.card = number;
+    else if (!strcmp(line, "card_width")) cfg.card_width = number;
+    else if (!strcmp(line, "card_height")) cfg.card_height = number;
+    else if (!strcmp(line, "card_width_mm")) cfg.card_width_mm = number;
+    else if (!strcmp(line, "card_height_mm")) cfg.card_height_mm = number;
+    else if (!strcmp(line, "card_url")) snprintf(cfg.card_url, sizeof cfg.card_url, "%s", value);
 }
 
 static int config_load(void) {
@@ -142,6 +159,9 @@ static int config_load(void) {
     if (cfg.safe_left < 0 || cfg.safe_right < 0 || cfg.safe_left + cfg.safe_right > 1600 || cfg.safe_top < 0 ||
         cfg.safe_bottom < 0 || cfg.safe_top + cfg.safe_bottom > 500 || cfg.main_safe_bottom < 0 ||
         cfg.main_safe_bottom > 300) return 0;
+    if (cfg.card && (cfg.card_width < 64 || cfg.card_width > 1920 || cfg.card_height < 64 || cfg.card_height > 1080 ||
+        cfg.card_width_mm < 1 || cfg.card_width_mm > 2000 || cfg.card_height_mm < 1 || cfg.card_height_mm > 2000 ||
+        !cfg.card_url[0])) cfg.card = 0;  // a bad card never costs the map
     return cfg.profile >= 0 && cfg.profile < PROFILE_COUNT && cfg.width_mm > 0 && cfg.width_mm < 2000 && cfg.height_mm > 0 && cfg.height_mm < 2000 &&
         cfg.fps >= 1 && cfg.fps <= 60 && cfg.uuid[0];
 }
@@ -185,7 +205,7 @@ static struct {
     void* const* session;          // gAirPlaySession
 } oem;
 
-static CFRef cf_uuid, cf_url, cf_alt_screen, cf_view_areas, cf_features, cf_alt_urls;
+static CFRef cf_uuid, cf_url, cf_card_uuid, cf_card_url, cf_alt_screen, cf_view_areas, cf_features, cf_alt_urls;
 static CFRef cf_width, cf_height, cf_initial_area, cf_adjacent;
 
 static int oem_resolve(void* stack, void* airplay, void* core) {
@@ -236,12 +256,20 @@ static pthread_mutex_t offer_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     int profile;             // current variant; PROFILE_COUNT = every variant refused, advertise nothing
     int listed;              // the display was listed and no main screen has started since
+    int card_refused;        // the turn card's display is left out for the rest of this process
+    int card_listed;         // this session's list has the turn card's display
     int short_sessions;      // consecutive sessions whose main screen stopped quickly
     long long enabled_ms;    // when this session's enabledFeatures got altScreen (0 = not in this session)
     long long main_start_ms;
 } offer;
 
 static void offer_refused_locked(const char* why) {
+    if (offer.card_listed) {  // the newest part goes first: the same variant is tried again without the card
+        report("variant %d with the turn card refused (%s), next without the card", offer.profile, why);
+        offer.card_refused = 1;
+        offer.card_listed = offer.listed = offer.short_sessions = 0;
+        return;
+    }
     report("variant %d refused (%s)%s", offer.profile, why,
         offer.profile + 1 < PROFILE_COUNT ? ", next one" : ", nothing left: CarPlay is stock from now on");
     offer.profile++;
@@ -285,6 +313,7 @@ static CFRef on_enabled_features(CFRef value, int32_t* err) {
     int profile = offer.profile;
     int add = cfg.advertise && profile < PROFILE_COUNT;
     offer.enabled_ms = add ? now_ms() : 0;
+    offer.card_listed = 0;
     pthread_mutex_unlock(&offer_lock);
     report("enabledFeatures: oem=[%s] phone areas=%d siri=%d alt=%d context=%d, variant %d%s", text,
         session ? oem.has_areas(session) : -1, session ? oem.has_siri(session) : -1,
@@ -344,7 +373,9 @@ static void on_displays(CFRef value) {
     pthread_mutex_lock(&offer_lock);
     int profile = offer.profile;
     int add = profile < PROFILE_COUNT && offer.enabled_ms && now - offer.enabled_ms < 10000;
+    int card = add && cfg.card && !offer.card_refused && profiles[profile].view_areas;
     if (add) offer.listed = 1;
+    offer.card_listed = card;
     pthread_mutex_unlock(&offer_lock);
     long before = oem.array_count(value);
     if (!add) { report("displays: count=%ld, not added (feature not enabled in this session)", before); return; }
@@ -377,6 +408,13 @@ static void on_displays(CFRef value) {
     }
     report("displays: variant %d rc=%d count=%ld->%ld %ux%u areas=%d", profile, rc, before, oem.array_count(value),
         p->width, p->height, p->view_areas);
+    if (rc || !card) return;
+    const struct view_area area = { (uint32_t)cfg.card_height, (uint32_t)cfg.card_width, 0, 0, 0 };
+    const uint32_t adjacent = 0;
+    rc = oem.add_alt_areas(&array, cf_card_uuid, (uint32_t)cfg.fps, area.width, area.height, (uint32_t)cfg.card_width_mm,
+        (uint32_t)cfg.card_height_mm, 0, 0, &adjacent, 1, &area, &area, NULL, NULL, 0, cf_card_url);
+    report("displays: turn card rc=%d count=%ld %ux%u %ldx%ldmm", rc, oem.array_count(value), area.width, area.height,
+        cfg.card_width_mm, cfg.card_height_mm);
 }
 
 static CFRef hooked_copy_property(void* server, CFRef property, CFRef qualifier, int32_t* err, void* ctx) {
@@ -421,7 +459,7 @@ struct video_callbacks {
 };
 static struct video_callbacks oem_video;
 
-enum { KIND_NONE, KIND_PENDING, KIND_MAIN, KIND_ALT };
+enum { KIND_NONE, KIND_PENDING, KIND_MAIN, KIND_ALT, KIND_CARD };
 struct stream { const void* ref; int kind; };
 static struct stream streams[8];
 static pthread_mutex_t streams_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -455,8 +493,19 @@ static int stream_set(const void* ref, int kind) {
     return done;
 }
 
-// The alternate stream: one at a time, its data callbacks run on its own screen thread.
-static struct {
+// ---- Forwarding to Impulse (stage 3). Frames: 12-byte big-endian header (magic, type, length), payload.
+// The screen thread only ever does a short, bounded send; everything else runs on control_thread.
+#define MSG_MAGIC 0x4943504Du  // "ICPM"
+enum { MSG_CONFIG = 1, MSG_FRAME = 2, MSG_STOP = 3 };
+
+// One alternate display: its stream (one at a time, data callbacks on its own screen thread) and its link.
+struct channel {
+    const char* name;
+    const char* socket;
+    const char* capture;
+    CFRef* uuid;
+    CFRef* url;
+    // The stream.
     atomic_int active;
     uint64_t frames, bytes;
     long long started_ms, window_ms;
@@ -464,14 +513,8 @@ static struct {
     int nal_length;
     int capture_fd;
     long captured;
-} alt = { .capture_fd = -1 };
-
-// ---- Forwarding to Impulse (stage 3). Frames: 12-byte big-endian header (magic, type, length), payload.
-// The screen thread only ever does a short, bounded send; everything else runs on control_thread.
-#define MSG_MAGIC 0x4943504Du  // "ICPM"
-enum { MSG_CONFIG = 1, MSG_FRAME = 2, MSG_STOP = 3 };
-
-static struct {
+    int avcc_logs, key_logs;
+    // The link, under lock.
     pthread_mutex_t lock;
     int fd;
     int config_sent, wait_idr;
@@ -479,13 +522,24 @@ static struct {
     size_t avcc_size;
     uint8_t avcc[512];
     uint64_t sent, dropped;
-} out = { .lock = PTHREAD_MUTEX_INITIALIZER, .fd = -1 };
+};
+static struct channel channels[2] = {
+    { .name = "alt", .socket = IMPULSE_SOCKET, .capture = IMPULSE_DIR "/alt.h264", .uuid = &cf_uuid, .url = &cf_url,
+      .capture_fd = -1, .lock = PTHREAD_MUTEX_INITIALIZER, .fd = -1 },
+    { .name = "card", .socket = IMPULSE_CARD_SOCKET, .capture = IMPULSE_DIR "/card.h264", .uuid = &cf_card_uuid,
+      .url = &cf_card_url, .capture_fd = -1, .lock = PTHREAD_MUTEX_INITIALIZER, .fd = -1 },
+};
+
+static struct channel* channel_of(int kind) {
+    return kind == KIND_ALT ? &channels[0] : kind == KIND_CARD ? &channels[1] : NULL;
+}
+static int any_active(void) { return atomic_load(&channels[0].active) || atomic_load(&channels[1].active); }
 
 static void put32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 
 // Sends a whole message or closes the connection (a partial message would break the framing). The socket has
 // a send timeout, so a stuck reader costs the screen thread at most that long, once.
-static int out_send_locked(uint32_t type, const uint8_t* head, size_t head_size, const uint8_t* data, size_t size) {
+static int out_send_locked(struct channel* c, uint32_t type, const uint8_t* head, size_t head_size, const uint8_t* data, size_t size) {
     uint8_t header[12];
     put32(header, MSG_MAGIC);
     put32(header + 4, type);
@@ -494,25 +548,25 @@ static int out_send_locked(uint32_t type, const uint8_t* head, size_t head_size,
     for (size_t i = 0; i < 3; i++) {
         size_t done = 0;
         while (done < parts[i].n) {
-            ssize_t n = send(out.fd, parts[i].p + done, parts[i].n - done, MSG_NOSIGNAL);
+            ssize_t n = send(c->fd, parts[i].p + done, parts[i].n - done, MSG_NOSIGNAL);
             if (n > 0) { done += (size_t)n; continue; }
             if (n < 0 && errno == EINTR) continue;
-            report("Impulse link closed (send errno=%d sent=%llu)", errno, (unsigned long long)out.sent);
-            shutdown(out.fd, SHUT_RDWR);  // control_thread closes it
-            out.config_sent = 0;
+            report("%s link closed (send errno=%d sent=%llu)", c->name, errno, (unsigned long long)c->sent);
+            shutdown(c->fd, SHUT_RDWR);  // control_thread closes it
+            c->config_sent = 0;
             return 0;
         }
     }
     return 1;
 }
 
-static void out_config_locked(void) {
-    if (out.fd < 0 || !out.avcc_size || !out.width) return;
+static void out_config_locked(struct channel* c) {
+    if (c->fd < 0 || !c->avcc_size || !c->width) return;
     uint8_t head[8];
-    put32(head, out.width);
-    put32(head + 4, out.height);
-    out.config_sent = out_send_locked(MSG_CONFIG, head, sizeof head, out.avcc, out.avcc_size);
-    out.wait_idr = 1;
+    put32(head, c->width);
+    put32(head + 4, c->height);
+    c->config_sent = out_send_locked(c, MSG_CONFIG, head, sizeof head, c->avcc, c->avcc_size);
+    c->wait_idr = 1;
 }
 
 static int has_idr(const uint8_t* data, size_t size, int nal_length) {
@@ -527,38 +581,37 @@ static int has_idr(const uint8_t* data, size_t size, int nal_length) {
     return 0;
 }
 
-static void out_frame(const uint8_t* data, size_t size, uint64_t ticks, int nal_length) {
-    pthread_mutex_lock(&out.lock);
-    if (out.fd >= 0 && out.config_sent) {
-        if (out.wait_idr && has_idr(data, size, nal_length)) out.wait_idr = 0;
-        if (out.wait_idr) {
-            out.dropped++;
+static void out_frame(struct channel* c, const uint8_t* data, size_t size, uint64_t ticks, int nal_length) {
+    pthread_mutex_lock(&c->lock);
+    if (c->fd >= 0 && c->config_sent) {
+        if (c->wait_idr && has_idr(data, size, nal_length)) c->wait_idr = 0;
+        if (c->wait_idr) {
+            c->dropped++;
         } else {
             uint8_t head[8];
             put32(head, (uint32_t)(ticks >> 32));
             put32(head + 4, (uint32_t)ticks);
-            if (out_send_locked(MSG_FRAME, head, sizeof head, data, size)) out.sent++;
+            if (out_send_locked(c, MSG_FRAME, head, sizeof head, data, size)) c->sent++;
         }
     }
-    pthread_mutex_unlock(&out.lock);
+    pthread_mutex_unlock(&c->lock);
 }
 
-static void out_stop(void) {
-    pthread_mutex_lock(&out.lock);
-    if (out.fd >= 0 && out.config_sent) out_send_locked(MSG_STOP, NULL, 0, NULL, 0);
-    out.config_sent = 0;
-    out.avcc_size = 0;
-    pthread_mutex_unlock(&out.lock);
+static void out_stop(struct channel* c) {
+    pthread_mutex_lock(&c->lock);
+    if (c->fd >= 0 && c->config_sent) out_send_locked(c, MSG_STOP, NULL, 0, NULL, 0);
+    c->config_sent = 0;
+    c->avcc_size = 0;
+    pthread_mutex_unlock(&c->lock);
 }
 
-static void request_key_frame(const char* why) {
+static void request_key_frame(struct channel* c, const char* why) {
     CFRef session = *oem.session;
     if (!session) return;
     oem.retain(session);
-    int32_t rc = oem.force_key_frame(session, cf_uuid, NULL, NULL);
+    int32_t rc = oem.force_key_frame(session, *c->uuid, NULL, NULL);
     oem.release(session);
-    static int logged;
-    if (logged++ < 20) report("key frame requested (%s) rc=%d", why, rc);
+    if (c->key_logs++ < 20) report("%s key frame requested (%s) rc=%d", c->name, why, rc);
 }
 
 // The main screen's decoder is recreated every time the CarPlay activity comes back, and the phone does not
@@ -601,18 +654,16 @@ static uintptr_t hooked_screen_init(void* window) {
     return result;
 }
 
-static int alt_is_active(void);
-
 // Connects to Impulse while the phone streams, then reads its one-byte commands ('K' = key frame).
 static void* control_thread(void* arg) {
-    (void)arg;
+    struct channel* c = arg;
     struct sockaddr_un address;
     memset(&address, 0, sizeof address);
     address.sun_family = AF_UNIX;
-    strcpy(address.sun_path + 1, IMPULSE_SOCKET);
-    socklen_t length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + strlen(IMPULSE_SOCKET));
+    strcpy(address.sun_path + 1, c->socket);
+    socklen_t length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + strlen(c->socket));
     for (;;) {
-        if (!alt_is_active()) { usleep(300000); continue; }
+        if (!atomic_load(&c->active)) { usleep(300000); continue; }
         int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
         if (fd < 0 || connect(fd, (struct sockaddr*)&address, length)) {
             if (fd >= 0) close(fd);
@@ -623,44 +674,44 @@ static void* control_thread(void* arg) {
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buffer, sizeof buffer);
         struct timeval timeout = { 0, 100000 };
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
-        pthread_mutex_lock(&out.lock);
-        out.fd = fd;
-        out.sent = out.dropped = 0;
-        out_config_locked();
-        pthread_mutex_unlock(&out.lock);
-        report("Impulse link open");
-        request_key_frame("link");
+        pthread_mutex_lock(&c->lock);
+        c->fd = fd;
+        c->sent = c->dropped = 0;
+        out_config_locked(c);
+        pthread_mutex_unlock(&c->lock);
+        report("%s link open", c->name);
+        request_key_frame(c, "link");
         uint8_t command[16];
         ssize_t n;
         while ((n = read(fd, command, sizeof command)) > 0 || (n < 0 && errno == EINTR)) {
-            for (ssize_t i = 0; i < n; i++) if (command[i] == 'K') { request_key_frame("Impulse"); break; }
+            for (ssize_t i = 0; i < n; i++) if (command[i] == 'K') { request_key_frame(c, "Impulse"); break; }
         }
-        pthread_mutex_lock(&out.lock);
-        report("Impulse link ended sent=%llu dropped=%llu", (unsigned long long)out.sent, (unsigned long long)out.dropped);
-        out.fd = -1;
-        out.config_sent = 0;
-        pthread_mutex_unlock(&out.lock);
+        pthread_mutex_lock(&c->lock);
+        report("%s link ended sent=%llu dropped=%llu", c->name, (unsigned long long)c->sent, (unsigned long long)c->dropped);
+        c->fd = -1;
+        c->config_sent = 0;
+        pthread_mutex_unlock(&c->lock);
         close(fd);
         usleep(500000);
     }
     return NULL;
 }
 
-static void capture_write(const uint8_t* data, size_t size) {
-    if (alt.capture_fd < 0) return;
-    if (alt.captured + (long)size > cfg.capture_bytes || write(alt.capture_fd, data, size) != (ssize_t)size) {
-        close(alt.capture_fd);
-        alt.capture_fd = -1;
-        report("alt capture closed after %ld bytes", alt.captured);
+static void capture_write(struct channel* c, const uint8_t* data, size_t size) {
+    if (c->capture_fd < 0) return;
+    if (c->captured + (long)size > cfg.capture_bytes || write(c->capture_fd, data, size) != (ssize_t)size) {
+        close(c->capture_fd);
+        c->capture_fd = -1;
+        report("%s capture closed after %ld bytes", c->name, c->captured);
         return;
     }
-    alt.captured += (long)size;
+    c->captured += (long)size;
 }
 
-static void capture_nal(const uint8_t* nal, size_t size) {
+static void capture_nal(struct channel* c, const uint8_t* nal, size_t size) {
     static const uint8_t start_code[4] = { 0, 0, 0, 1 };
-    capture_write(start_code, sizeof start_code);
-    capture_write(nal, size);
+    capture_write(c, start_code, sizeof start_code);
+    capture_write(c, nal, size);
 }
 
 static void report_hex(const char* what, const uint8_t* data, size_t size) {
@@ -672,20 +723,19 @@ static void report_hex(const char* what, const uint8_t* data, size_t size) {
 }
 
 // Writes the avcC's SPS and PPS to the capture and reads the NAL length size.
-static void alt_avcc(const uint8_t* data, size_t size) {
-    static int reported;
-    if (reported++ < 10) report_hex("alt avcc", data, size);
+static void alt_avcc(struct channel* c, const uint8_t* data, size_t size) {
+    if (c->avcc_logs++ < 10) report_hex(c->name[0] == 'c' ? "card avcc" : "alt avcc", data, size);
     if (size < 7) return;
-    alt.nal_length = (data[4] & 3) + 1;
-    if (cfg.stage >= 3 && size <= sizeof out.avcc) {
-        pthread_mutex_lock(&out.lock);
+    c->nal_length = (data[4] & 3) + 1;
+    if (cfg.stage >= 3 && size <= sizeof c->avcc) {
+        pthread_mutex_lock(&c->lock);
         // The phone repeats the same avcC with every key frame: forward only a change, or each key frame
         // Impulse asks for would restart its decoder, which asks for another (car, 11-30 20:48).
-        int same = out.config_sent && out.avcc_size == size && !memcmp(out.avcc, data, size);
-        memcpy(out.avcc, data, size);
-        out.avcc_size = size;
-        if (!same) out_config_locked();
-        pthread_mutex_unlock(&out.lock);
+        int same = c->config_sent && c->avcc_size == size && !memcmp(c->avcc, data, size);
+        memcpy(c->avcc, data, size);
+        c->avcc_size = size;
+        if (!same) out_config_locked(c);
+        pthread_mutex_unlock(&c->lock);
     }
     size_t pos = 6;
     for (int set = 0; set < 2; set++) {
@@ -694,43 +744,41 @@ static void alt_avcc(const uint8_t* data, size_t size) {
             size_t length = (size_t)data[pos] << 8 | data[pos + 1];
             pos += 2;
             if (pos + length > size) return;
-            capture_nal(data + pos, length);
+            capture_nal(c, data + pos, length);
             pos += length;
         }
     }
 }
 
-static void alt_data(const uint8_t* data, size_t size, uint64_t ticks) {
-    if (cfg.stage >= 3) out_frame(data, size, ticks, alt.nal_length);
-    alt.frames++;
-    alt.bytes += size;
-    alt.window_frames++;
-    alt.window_bytes += size;
-    if (alt.frames <= 3) {
-        report("alt frame %llu ticks=%llu", (unsigned long long)alt.frames, (unsigned long long)ticks);
-        report_hex("alt data", data, size);
+static void alt_data(struct channel* c, const uint8_t* data, size_t size, uint64_t ticks) {
+    if (cfg.stage >= 3) out_frame(c, data, size, ticks, c->nal_length);
+    c->frames++;
+    c->bytes += size;
+    c->window_frames++;
+    c->window_bytes += size;
+    if (c->frames <= 3) {
+        report("%s frame %llu ticks=%llu", c->name, (unsigned long long)c->frames, (unsigned long long)ticks);
+        report_hex("data", data, size);
     }
-    if (alt.capture_fd >= 0 && alt.nal_length >= 1 && alt.nal_length <= 4) {
+    if (c->capture_fd >= 0 && c->nal_length >= 1 && c->nal_length <= 4) {
         size_t pos = 0;
-        while (pos + (size_t)alt.nal_length <= size) {
+        while (pos + (size_t)c->nal_length <= size) {
             size_t length = 0;
-            for (int i = 0; i < alt.nal_length; i++) length = length << 8 | data[pos++];
+            for (int i = 0; i < c->nal_length; i++) length = length << 8 | data[pos++];
             if (length == 0 || length > size - pos) break;
-            capture_nal(data + pos, length);
+            capture_nal(c, data + pos, length);
             pos += length;
         }
     }
     long long now = now_ms();
-    if (now - alt.window_ms >= 10000) {
-        report("alt stats frames=%llu bytes=%llu fps=%.1f kbps=%llu", (unsigned long long)alt.frames,
-            (unsigned long long)alt.bytes, alt.window_frames * 1000.0 / (double)(now - alt.window_ms),
-            (unsigned long long)(alt.window_bytes * 8 / (uint64_t)(now - alt.window_ms)));
-        alt.window_ms = now;
-        alt.window_frames = alt.window_bytes = 0;
+    if (now - c->window_ms >= 10000) {
+        report("%s stats frames=%llu bytes=%llu fps=%.1f kbps=%llu", c->name, (unsigned long long)c->frames,
+            (unsigned long long)c->bytes, c->window_frames * 1000.0 / (double)(now - c->window_ms),
+            (unsigned long long)(c->window_bytes * 8 / (uint64_t)(now - c->window_ms)));
+        c->window_ms = now;
+        c->window_frames = c->window_bytes = 0;
     }
 }
-
-static int alt_is_active(void) { return atomic_load(&alt.active); }
 
 static void report_phone_urls(CFRef session) {
     CFRef urls = NULL;
@@ -747,7 +795,7 @@ static void report_phone_urls(CFRef session) {
 }
 
 // After the main screen starts: report what the phone supports and, when configured, ask it to show
-// the map on the alternate display if it has not started that stream by itself.
+// each alternate display's page if it has not started that stream by itself.
 static atomic_int prompt_generation;
 
 static void* prompt_thread(void* arg) {
@@ -758,12 +806,16 @@ static void* prompt_thread(void* arg) {
         if (atomic_load(&prompt_generation) != generation || !session) return NULL;
         oem.retain(session);
         if (attempt == 1) report_phone_urls(session);
-        if (!atomic_load(&alt.active) && cf_url && offer.enabled_ms) {
-            int32_t rc = oem.show_ui(session, cf_uuid, cf_url, NULL, NULL);
-            report("showUI attempt=%d url=%s rc=%d", attempt, cfg.url, rc);
+        int missing = 0;
+        for (size_t i = 0; i < sizeof channels / sizeof channels[0]; i++) {
+            struct channel* c = &channels[i];
+            if (atomic_load(&c->active) || !*c->url || !offer.enabled_ms || (i && !offer.card_listed)) continue;
+            missing = 1;
+            int32_t rc = oem.show_ui(session, *c->uuid, *c->url, NULL, NULL);
+            report("%s showUI attempt=%d rc=%d", c->name, attempt, rc);
         }
         oem.release(session);
-        if (atomic_load(&alt.active)) return NULL;
+        if (!missing) return NULL;
     }
     return NULL;
 }
@@ -779,15 +831,17 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
     if (uuid && oem.type_id(uuid) == oem.string_type()) oem.string_get(uuid, text, sizeof text, CF_UTF8);
     report("stream start ref=%p type=%u uuid=%s", stream, type, text);
     if (type == STREAM_TYPE_ALT) {
-        if (!stream_set(stream, KIND_ALT)) return -6705;
-        alt.frames = alt.bytes = alt.window_frames = alt.window_bytes = 0;
-        alt.started_ms = alt.window_ms = now_ms();
-        alt.nal_length = 4;
-        if (cfg.capture_bytes > 0 && alt.capture_fd < 0) {
-            alt.capture_fd = open(CAPTURE, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-            alt.captured = 0;
+        int kind = !strcasecmp(text, cfg.card_uuid) ? KIND_CARD : KIND_ALT;
+        struct channel* c = channel_of(kind);
+        if (!stream_set(stream, kind)) return -6705;
+        c->frames = c->bytes = c->window_frames = c->window_bytes = 0;
+        c->started_ms = c->window_ms = now_ms();
+        c->nal_length = 4;
+        if (cfg.capture_bytes > 0 && c->capture_fd < 0) {
+            c->capture_fd = open(c->capture, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+            c->captured = 0;
         }
-        atomic_store(&alt.active, 1);
+        atomic_store(&c->active, 1);
         return 0;
     }
     if (stream_kind(stream) == KIND_PENDING) {
@@ -821,28 +875,30 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
 
 static void hooked_set_width_height(const void* stream, uint32_t width, uint32_t height) {
     int kind = stream_kind(stream);
-    if (kind == KIND_ALT) {
-        pthread_mutex_lock(&out.lock);
-        out.width = width;
-        out.height = height;
-        pthread_mutex_unlock(&out.lock);
+    struct channel* c = channel_of(kind);
+    if (c) {
+        pthread_mutex_lock(&c->lock);
+        c->width = width;
+        c->height = height;
+        pthread_mutex_unlock(&c->lock);
     }
     else if (kind != KIND_PENDING) oem_video.set_width_height(stream, width, height);
 }
 
 static void hooked_stop(void* stream) {
     int kind = stream_kind(stream);
-    if (kind == KIND_ALT) {
-        atomic_store(&alt.active, 0);
-        if (cfg.stage >= 3) out_stop();
-        report("alt stop frames=%llu bytes=%llu after_ms=%lld", (unsigned long long)alt.frames,
-            (unsigned long long)alt.bytes, now_ms() - alt.started_ms);
+    struct channel* c = channel_of(kind);
+    if (c) {
+        atomic_store(&c->active, 0);
+        if (cfg.stage >= 3) out_stop(c);
+        report("%s stop frames=%llu bytes=%llu after_ms=%lld", c->name, (unsigned long long)c->frames,
+            (unsigned long long)c->bytes, now_ms() - c->started_ms);
     } else if (kind != KIND_PENDING) {
         pthread_mutex_lock(&offer_lock);
         long long lived = offer.main_start_ms ? now_ms() - offer.main_start_ms : -1;
         offer.main_start_ms = 0;
         // The phone may restart its main screen at once inside a healthy session (21 ms, car 11-30 21:03).
-        if (atomic_load(&alt.active)) lived = -1;
+        if (any_active()) lived = -1;
         if (lived >= 0 && lived < 15000) {
             if (++offer.short_sessions >= 2) offer_refused_locked("two short sessions");
         } else if (lived >= 0) {
@@ -856,15 +912,17 @@ static void hooked_stop(void* stream) {
 
 static int32_t hooked_set_avcc(const void* stream, const uint8_t* data, size_t size) {
     int kind = stream_kind(stream);
-    if (kind == KIND_ALT) { alt_avcc(data, size); return 0; }
+    struct channel* c = channel_of(kind);
+    if (c) { alt_avcc(c, data, size); return 0; }
     return kind == KIND_PENDING ? 0 : oem_video.set_avcc(stream, data, size);
 }
 
 static int32_t hooked_process_data(void* stream, const uint8_t* data, size_t size, uint64_t ticks, CFRef options,
         void (*completion)(void*), void* ctx) {
     int kind = stream_kind(stream);
-    if (kind == KIND_ALT) {
-        alt_data(data, size, ticks);
+    struct channel* c = channel_of(kind);
+    if (c) {
+        alt_data(c, data, size, ticks);
         if (completion) completion(ctx);  // libAirPlay_ts passes NULL today
         return 0;
     }
@@ -874,9 +932,10 @@ static int32_t hooked_process_data(void* stream, const uint8_t* data, size_t siz
 static void hooked_finalize(void* stream) {
     int kind = stream_kind(stream);
     stream_set(stream, KIND_NONE);
-    if (kind == KIND_ALT) {
-        atomic_store(&alt.active, 0);
-        report("alt finalize ref=%p", stream);
+    struct channel* c = channel_of(kind);
+    if (c) {
+        atomic_store(&c->active, 0);
+        report("%s finalize ref=%p", c->name, stream);
     } else if (kind != KIND_PENDING) {
         oem_video.finalize(stream);
     }
@@ -975,6 +1034,9 @@ static void install(void) {
     if (cfg.stage < 2) { report("done stage=%ld (nothing was changed)", cfg.stage); return; }
 
     cf_uuid = oem.string_create(NULL, cfg.uuid, CF_UTF8);
+    cf_card_uuid = oem.string_create(NULL, cfg.card_uuid, CF_UTF8);
+    cf_card_url = cfg.card_url[0] ? oem.string_create(NULL, cfg.card_url, CF_UTF8) : NULL;
+    if (!cf_card_uuid || !cf_card_url) offer.card_refused = 1;
     cf_alt_screen = oem.string_create(NULL, "altScreen", CF_UTF8);
     cf_url = cfg.url[0] ? oem.string_create(NULL, cfg.url, CF_UTF8) : NULL;
     cf_view_areas = oem.string_create(NULL, "viewAreas", CF_UTF8);
@@ -1020,11 +1082,13 @@ static void install(void) {
         refresh = relro_store(attach.slot, (void*)hooked_screen_init);
     }
     report("main refresh on attach=%d (%s)", refresh, owner.dli_fname ? base_name(owner.dli_fname) : "?");
-    pthread_t thread;
-    if (cfg.stage >= 3 && !pthread_create(&thread, NULL, control_thread, NULL)) pthread_detach(thread);
+    for (size_t i = 0; cfg.stage >= 3 && i < sizeof channels / sizeof channels[0]; i++) {
+        pthread_t thread;
+        if (!pthread_create(&thread, NULL, control_thread, &channels[i])) pthread_detach(thread);
+    }
     report("installed stage=%ld advertise=%ld variant=%ld %ldx%ldmm fps=%ld uuid=%s url=%s initial_url=%d "
-        "show_ui_ms=%ld capture=%ld request_log=%d", cfg.stage, cfg.advertise, cfg.profile, cfg.width_mm,
-        cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes, logs);
+        "show_ui_ms=%ld capture=%ld request_log=%d card=%ld", cfg.stage, cfg.advertise, cfg.profile, cfg.width_mm,
+        cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes, logs, cfg.card);
 }
 
 // Three hosts in a row that did not live 20 s with the helper: stay out until the next boot (the mount script

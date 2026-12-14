@@ -175,6 +175,39 @@ test('sample shows over no guidance, real pushes wait, then the real state retur
     assert.equal(p.strip().style.display, 'none', 'back to hidden after the sample');
 });
 
+const PICTURE = { src: 'data:image/png;base64,AAAA', w: 180, h: 60 };
+
+test("the phone's own card shows only without guidance, radar or sample", () => {
+    const p = makePage();
+    const t = p.win.__impulseTbt;
+    const shown = () => p.strip().classList.contains('is-picture') && p.strip().style.display === 'flex';
+    t.setPicture(PICTURE);
+    assert.ok(shown());
+    assert.equal(p.strip().find('impulse-tbt-picture').style.width, '270px');
+    t.update('{"v":1,"active":false}');
+    assert.ok(shown(), 'inactive guidance keeps it');
+    t.setRadar(JSON.stringify({ v: 1, active: true, distance_m: 340, limit_kmh: 60 }));
+    assert.ok(!shown() && p.strip().classList.contains('is-radar'), 'radar first');
+    t.setRadar('{"v":1,"active":false}');
+    assert.ok(shown(), 'back after the radar');
+    t.update(ACTIVE);
+    assert.ok(!shown() && p.strip().style.display === 'flex', 'guidance data wins');
+    t.update('{"v":1,"active":false}');
+    t.showSample(5000);
+    assert.ok(!shown(), 'the sample is the normal card');
+    p.runTimers();
+    assert.ok(shown());
+    t.setPicture(null);
+    assert.equal(p.strip().style.display, 'none');
+    assert.ok(!p.strip().classList.contains('is-picture'));
+    for (const bad of [{ ...PICTURE, src: 'http://x/y.png' }, { ...PICTURE, w: 0 }, 'x']) {
+        t.setPicture(bad);
+        assert.equal(p.strip().style.display, 'none');
+    }
+    t.setPicture({ ...PICTURE, w: 640, h: 240 });
+    assert.ok(parseInt(p.strip().find('impulse-tbt-picture').style.height, 10) <= 150, 'stays inside the card');
+});
+
 test('a theme that rebuilds <body> gets the card back on the next push', () => {
     const p = makePage();
     p.doc.body.children.splice(0).forEach((c) => { c.parentNode = null; });
