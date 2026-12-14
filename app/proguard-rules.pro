@@ -29,4 +29,5 @@
 -keep class br.com.redesurftank.havalshisuku.streams.CameraFeedService { public <init>(); public *; }
 # Run as root by app_process (CameraGuideLines): main() must keep its name.
 -keep class br.com.redesurftank.havalshisuku.streams.GuideLinesTool { public static void main(java.lang.String[]); }
+-keep class br.com.redesurftank.havalshisuku.managers.CameraViewTool { public static void main(java.lang.String[]); }
 -keep class br.com.redesurftank.havalshisuku.streams.ICameraFeedService** { *; }

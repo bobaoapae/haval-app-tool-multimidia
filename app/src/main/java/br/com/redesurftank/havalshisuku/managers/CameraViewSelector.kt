@@ -58,7 +58,7 @@ object CameraViewSelector {
                 pendingView = null
                 val view = CameraView.resolve(buttonView, gear())
                 if (view == CameraView.DEFAULT) return@post
-                val r = Runnable { worker.execute { apply(view, "button") } }
+                val r = Runnable { worker.execute { applyOrRelease(view, "button") } }
                 scheduled = r
                 main.postDelayed(r, OPEN_SETTLE_MS)
             } else {
@@ -91,9 +91,20 @@ object CameraViewSelector {
         ServiceManager.getInstance().getData(CarConstants.SYS_AVM_PREVIEW_STATUS.value) == "1"
     }.getOrDefault(false)
 
-    private fun apply(view: CameraView, reason: String) {
-        // The world may have moved on during the settle delay.
+    private fun applyOrRelease(view: CameraView, reason: String) {
         if (!screenOpen() || gear() == CameraView.GEAR_REVERSE) return
+        // Held from before the write: a close or R that lands while it runs then queues the release behind it.
+        if (view == CameraView.SIDES) sidesHeld = true
+        if (!apply(view, reason) && view == CameraView.SIDES) {
+            // Not confirmed may still have been taken.
+            showSides(false)
+            release("unconfirmed")
+        }
+    }
+
+    private fun apply(view: CameraView, reason: String): Boolean {
+        // The world may have moved on during the settle delay.
+        if (!screenOpen() || gear() == CameraView.GEAR_REVERSE) return false
         val ok = if (view == CameraView.SIDES) {
             run("soft 1 ${view.indication}", view.indication, view, reason).also {
                 if (it) {
@@ -111,6 +122,7 @@ object CameraViewSelector {
             }
         }
         if (!ok) Log.w(TAG, "view ${view.key} not confirmed")
+        return ok
     }
 
     private fun release(reason: String) {
