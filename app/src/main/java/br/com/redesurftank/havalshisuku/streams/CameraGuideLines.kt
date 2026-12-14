@@ -8,6 +8,7 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.listeners.IDataChanged
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
+import br.com.redesurftank.havalshisuku.models.CameraView
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.utils.TelnetClientWrapper
 import java.util.concurrent.Executors
@@ -15,7 +16,8 @@ import java.util.concurrent.Executors
 /**
  * Hides the camera ECU's guide lines while Impulse uses the camera (cluster, hub clients), and shows them again while
  * the car's own 360°/reverse screen is open (`sys.avm.preview_status` = 1) and once nobody uses the camera
- * (owner, 2026-12-12). The lines are burned into the host's picture, so this is the only way to drop them.
+ * (owner, 2026-12-12). They also stay in reverse and while the cluster camera shows the 360° view, alone or beside
+ * the other one (owner, 2026-12-14). The lines are burned into the host's picture, so one switch covers every view.
  *
  * Written as root through the local telnet ([GuideLinesTool] via app_process): ~1-2 s per change. Off with
  * `haval_prefs.camera_hide_guide_lines = false`. Each applied change goes to cluster-diagnostics
@@ -34,23 +36,32 @@ object CameraGuideLines {
     /** What the ECU's readback (HAP_FD2_GUIDOVLSTS) shows after [value] was written. */
     @JvmStatic fun expectedStatus(value: Int): Int = if (value == HIDE) 3 else 0
 
-    /** The rule: hidden only while the camera is in use and the car's own camera screen is closed. */
-    fun wanted(cameraInUse: Boolean, avmOpen: Boolean, enabled: Boolean): Int =
-        if (enabled && cameraInUse && !avmOpen) HIDE else SHOW
+    /** The rule: hidden only while the camera is in use, out of reverse, with no 360° view and no car screen. */
+    fun wanted(cameraInUse: Boolean, avmOpen: Boolean, enabled: Boolean, reverse: Boolean, surround: Boolean): Int =
+        if (enabled && cameraInUse && !avmOpen && !reverse && !surround) HIDE else SHOW
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val worker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "impulse-guide-lines") } }
     private var cameraInUse = false
     private var avmOpen = false
+    private var reverse = false
+    /** The cluster camera shows the 360° view. */
+    private var surround = false
     /** Last value written and confirmed, null until the first write (so a show after a crash still goes out). */
     @Volatile private var applied: Int? = null
     private var listening = false
     private val evaluate = Runnable { apply() }
 
-    private val avmListener = IDataChanged { key, value ->
+    private val carListener = IDataChanged { key, value ->
         if (key == CarConstants.SYS_AVM_PREVIEW_STATUS.value) main.post {
             avmOpen = value == "1"
             schedule(if (avmOpen) 0L else SETTLE_MS)
+        } else if (key == CarConstants.CAR_BASIC_GEAR_STATUS.value) main.post {
+            val engaged = value == CameraView.GEAR_REVERSE
+            if (engaged != reverse) {
+                reverse = engaged
+                schedule(if (engaged) 0L else SETTLE_MS)
+            }
         }
     }
 
@@ -61,12 +72,20 @@ object CameraGuideLines {
             runCatching {
                 val sm = ServiceManager.getInstance()
                 avmOpen = sm.getData(CarConstants.SYS_AVM_PREVIEW_STATUS.value) == "1"
-                sm.addDataChangedListener(avmListener)
-            }.onFailure { Log.w(TAG, "AVM status unavailable", it) }
+                reverse = sm.getData(CarConstants.CAR_BASIC_GEAR_STATUS.value) == CameraView.GEAR_REVERSE
+                sm.addDataChangedListener(carListener)
+            }.onFailure { Log.w(TAG, "AVM/gear status unavailable", it) }
         }
         if (cameraInUse == inUse) return
         cameraInUse = inUse
         schedule(SETTLE_MS)
+    }
+
+    /** Main thread: the cluster camera shows (or stopped showing) the 360° view. */
+    fun onClusterSurroundView(shown: Boolean) {
+        if (surround == shown) return
+        surround = shown
+        if (listening) schedule(SETTLE_MS)
     }
 
     private fun schedule(delayMs: Long) {
@@ -79,10 +98,10 @@ object CameraGuideLines {
     }.getOrDefault(true)
 
     private fun apply() {
-        val want = wanted(cameraInUse, avmOpen, enabled())
+        val want = wanted(cameraInUse, avmOpen, enabled(), reverse, surround)
         // A show is sent even when nothing was written yet: a crash may have left them hidden.
         if (applied == want || (applied == null && want == SHOW && !cameraInUse && !avmOpen)) return
-        val reason = "inUse=$cameraInUse avm=$avmOpen"
+        val reason = "inUse=$cameraInUse avm=$avmOpen reverse=$reverse surround=$surround"
         worker.execute { write(want, reason) }
     }
 

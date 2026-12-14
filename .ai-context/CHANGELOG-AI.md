@@ -1,3 +1,8 @@
+## 2026-12-14 — Camera guide lines kept in reverse and on the 360° view
+
+- `CameraGuideLines.wanted` now also shows the lines in R and while the cluster camera is `birdseye`/`full`; `ClusterCameraHost` reports the view. No theme or bridge change.
+- Validated: `CameraGuideLinesTest` 3/3 and `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Installed 17:59 in P; lines seen on the 360° view.
+
 ## 2026-12-14 — Modo Concessionária now turns off the HUD and the radar alert
 
 - Bug: the mode kept `hudPreset` (a string) and `radarEnabled` (no `ENABLE_` prefix), so the HUD overlay and radar stayed on.

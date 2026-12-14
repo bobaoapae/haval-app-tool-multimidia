@@ -1,3 +1,11 @@
+# Camera guide lines in reverse and 360° — 2026-12-14
+
+- Owner request: keep the path lines in R and on the 360° view; hidden only on "Principal" out of R.
+- Files: `CameraGuideLines.kt`, `ClusterCameraHost.kt`, `CameraGuideLinesTest.kt`, `docs/architecture/camera-vision.md`. Theme unchanged.
+- Risk: the switch takes 1–2 s, so lines appear a moment after changing view or gear. Hub widgets showing 360° are not covered.
+- Installed 2026-12-14 17:59 (P), worktree build of 5838feef + these files only (no CarPlay WIP). Seen on the car: lines back on the 360° view. Next: check Principal (hidden), Ambas (shown) and R.
+- Validation: `CameraGuideLinesTest` 3/3 and `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`); 360° seen on the car.
+
 # Modo Concessionária and HUD — 2026-12-14
 
 - HUD overlay and radar alert stayed on in the mode; fixed (files: `StealthModeManager.kt`, `ServiceManager.java`, `HudOverlayController.kt`). Not installed.

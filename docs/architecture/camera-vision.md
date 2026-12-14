@@ -149,6 +149,11 @@ Checked on the car 2026-12-12 19:05 (P): camera in use → hidden; 360° screen 
 closed → hidden after 1.5 s. Not yet seen: a real reverse manoeuvre (lines should be back ~1 s after the screen opens),
 and the release build (R8 keep rule untested).
 
+**2026-12-14 (owner):** the lines now also stay in reverse (`car.basic.gear_status` = 4, even with the car's screen
+closed) and while the cluster camera shows the 360° view (`birdseye`, or `full` = both side by side). So they are hidden
+only for the "Principal" picture out of reverse. Hub clients do not report their view: for them only reverse and the car's
+screen count. Seen on the car 2026-12-14 (P): lines back on the 360° view; Principal, Ambas and R not yet checked.
+
 ### Night shadows never darker than the camera (2026-12-12, owner: "too dark in low light")
 
 On the owner's 2026-12-12 night recordings the de-bloom + SCI pulled dark areas well below the camera's own picture

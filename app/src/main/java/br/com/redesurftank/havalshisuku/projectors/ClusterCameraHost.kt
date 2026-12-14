@@ -11,6 +11,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
+import br.com.redesurftank.havalshisuku.streams.CameraGuideLines
 import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.streams.StreamProtocol
 import java.lang.ref.WeakReference
@@ -189,6 +190,10 @@ object ClusterCameraHost {
         val wanted = request?.takeIf {
             parent != null && projectorVisible && (!warningShown || isFullScreen(it.rect))
         }
+        // `birdseye` is the 360° view and `full` holds it too: the guide lines stay there.
+        CameraGuideLines.onClusterSurroundView(
+            wanted != null && wanted.variant != StreamProtocol.VARIANT_CAMERA
+        )
         if (wanted == null || parent == null) {
             view?.visibility = View.GONE
             if (running) {
