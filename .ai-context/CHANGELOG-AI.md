@@ -3,6 +3,13 @@
 - The alarm list is read at start, so the side camera hides for the car's fuel-door popup. No theme or bridge change.
 - Validated: `RefuelReadyAlertTest` OK (`-x installCarPlayAgentDependencies`). Not checked on the car by this session.
 
+## 2026-12-14 — The warning badge follows the car's own card
+
+- ClusterService callback messages 141 + 74 say when the car has a warning card up. They now drive `isWarningActive`; the CAN key rules stay as the fallback while the car's state is unknown. Rule, evidence, limits: `docs/architecture/cluster-warning-visibility.md`.
+- The fuel-door popup reads the white INFO on every press, not only the first of a trip: a climbing unlock % right after the car's card marks it (`watchCarCardForRefuel`, `RefuelReadyAlert.isReleasing`).
+- Files: `RefuelReadyAlert.kt` + test, `projectors/CarWarningCard.kt` (new, 8 tests), `ServiceManager.java`, `ServiceManagerEventType.java`, `InstrumentProjector2.kt`. No theme or bridge change.
+- Validated: `CarWarningCardTrackerTest`, `ClusterWarningPolicyTest`, `RefuelReadyAlertTest` (42/42) and `:app:assembleDebug`. Installed 18:38 and 18:43 in P; the owner saw the badge match the car's card every time, then fuel INFO and door WARN. The log agrees (7 cards).
+
 ## 2026-12-14 — Camera guide lines kept in reverse and on the 360° view
 
 - `CameraGuideLines.wanted` now also shows the lines in R and while the cluster camera is `birdseye`/`full`; `ClusterCameraHost` reports the view. No theme or bridge change.

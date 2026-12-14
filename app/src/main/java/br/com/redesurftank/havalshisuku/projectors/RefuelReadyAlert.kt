@@ -37,6 +37,10 @@ internal object RefuelReadyAlert {
     /** How often the percentage is read while the INFO is up. */
     const val POLL_MS = 250L
 
+    /** After a car card appears, how long and how often to look for a release in progress. */
+    const val WATCH_MS = 2_000L
+    const val WATCH_POLL_MS = 100L
+
     const val KIND_WARN = "warn"
     const val KIND_INFO = "info"
 
@@ -63,6 +67,13 @@ internal object RefuelReadyAlert {
     /** The raw property value as a percentage, or null when it is missing or not a number. */
     fun parsePercent(raw: String?): Int? =
         raw?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }?.toInt()
+
+    /**
+     * True while the tank is being released: the percentage is between its two resting values
+     * (0 locked, 100 unlocked) or went up since [previous]. The fall back to 0 does not count.
+     */
+    fun isReleasing(previous: Int?, current: Int?): Boolean =
+        current != null && (current in 1..99 || (previous != null && current > previous))
 
     /**
      * Whether the INFO should end now.

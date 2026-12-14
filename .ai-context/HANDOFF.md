@@ -5,6 +5,15 @@
 - Tests: `RefuelReadyAlertTest` OK in a clean copy (HEAD + this edit). Not tried on the car by this session.
 - Next: check on the car after a head-unit restart (063 stays in the list until then). The warning-visibility session is putting the edit in its own car build.
 
+# Warning badge follows the car's own card — 2026-12-14
+
+- On the car since 18:43 (P): same code as df492bbb (CarPlay turn card and `seedAlarmListForRefuel` included) + this change. Committed on v10.
+- Files: `projectors/CarWarningCard.kt` + test (new), `RefuelReadyAlert.kt` + test, `ServiceManager.java`, `ServiceManagerEventType.java`, `InstrumentProjector2.kt` (event, recompute, clear re-check, `carCard` log field, `watchCarCardForRefuel`). Doc: `docs/architecture/cluster-warning-visibility.md`.
+- Park: `DRIVES_BADGE = false` in `CarWarningCard.kt`. Revert: drop the files/hunks above.
+- Commands: `oatdump` of two OEM services (read-only), `setprop log.tag.ClusterService V` (reset), focused unit tests 42/42 (full suite not run), `:app:assembleDebug -x installCarPlayAgentDependencies`.
+- Not tested: two separate cards queued, driving, power-on with cards already up, head unit asleep and back. Driving-assist popups are not in this signal (they never raised the badge).
+- Fuel door: INFO on every press. Weak spot: pressed while already unlocked, the % only dips to 99 for <0.3 s; a missed read would show WARN.
+
 # Camera guide lines in reverse and 360° — 2026-12-14
 
 - Owner request: keep the path lines in R and on the 360° view; hidden only on "Principal" out of R.

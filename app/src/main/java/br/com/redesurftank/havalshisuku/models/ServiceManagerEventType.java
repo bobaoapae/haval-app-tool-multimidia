@@ -19,5 +19,7 @@ public enum ServiceManagerEventType {
     /** Boolean — CarPlay map on D3 started or stopped drawing (same handling as AA_CLUSTER_SURFACE). */
     CARPLAY_CLUSTER_SURFACE,
     DISMISS_WARNING,
+    /** The car's own warning card appeared, cleared or became unknown; read CarWarningCard.badge. */
+    CAR_WARNING_CARD_CHANGED,
     RAW_KEY_EVENT
 }

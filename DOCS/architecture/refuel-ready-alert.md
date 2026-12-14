@@ -1,8 +1,7 @@
 # Refuel-ready INFO ("tanque pronto para abastecer")
 
 Status: implemented 2026-12-04; timing changed 2026-12-05 to follow the unlock percentage.
-Unit-tested; the INFO label was previewed on the Default and Minimalist dev pages. **Not yet seen on
-the car.**
+2026-12-14: works on every press, and seen on the car (Minimalist, owner) on a press after the first of the trip.
 
 ## Why
 
@@ -35,7 +34,7 @@ Other unnamed vendor VHAL properties that fired in the same seconds (probe metho
 | `0x214063bd` | Fired ~1.2 s **before** 063 was added (value 0). Probably the button press; **a confirmar**. | Not used. |
 | `0x2140547e` | Fired ~1.6 s after (value 0). Meaning **a confirmar**. | Not used. |
 
-Nothing marks the popup closing: no VHAL event and no cluster card event.
+The popup opening and closing is now known: `cluster-warning-visibility.md` (2026-12-14).
 
 ## Behaviour (host, `InstrumentProjector2` + `RefuelReadyAlert`)
 
@@ -58,7 +57,11 @@ Nothing marks the popup closing: no VHAL event and no cluster card event.
   lockout.
 - Trace: ClusterPerf `refuel_ready_info` (`show`; `unlocked` + `afterMs`; `hide` + reason
   `REFUEL_UNLOCKED` / `REFUEL_INFO_MAX` / `REFUEL_INFO_NO_READING` / `BACK`).
-- Known limit: a second press in the same trip adds nothing to the list, so it shows nothing.
+- Later presses (2026-12-14): the list does not change, so `watchCarCardForRefuel()` reads the % every 100 ms for up to
+  2 s after the car shows a card. A % between 1 and 99, or one that went up (`RefuelReadyAlert.isReleasing`), means the
+  card is the refuel popup and starts the INFO. The car clearing its card ends it (`CAR_CARD_CLEARED`).
+- With the door already unlocked the car only dips the % to 99 for under 0.3 s (one press measured). If a read ever
+  misses that dip the label stays the red WARN; the badge itself is not affected.
 
 ## Theme side (contract v1.0, additive)
 
@@ -82,8 +85,7 @@ keep the red WARN, so nothing breaks.
 
 ## To confirm on the car
 
-- The car's popup appears through the pass-through, with the white INFO label, within ~1 s.
-- The INFO ends about when the car's popup closes (4.5 s after 100 %); BACK closes it.
+- First press after a head-unit start, and BACK during the popup.
 - Minimalist 1.0.16 must be published to the catalogue branch before the car can download it.
 
 ## Future: our own notifications (owner, 2026-12-05)
@@ -92,10 +94,10 @@ The owner may later want Impulse's own notifications instead of passing the car'
 What is already known to build them from:
 
 - **Popup shown:** `…_063` newly added to `car.ipk_setting.alarm_his_info_list` (history list; resets
-  at head-unit start; a second press in one trip adds nothing).
+  at head-unit start; a second press in one trip adds nothing). The car's card signal covers every press.
 - **Progress:** `0x214053fc` 0..100 — could drive our own progress bar.
 - **Door unlocked (lasting):** `0x214053fc` stays `100` for ~11 min, then `0` — could drive a lasting
   "Tampa destravada" indicator. Not built; whether it drops to 0 when the door is closed (rather
   than on a timeout) is **a confirmar**.
 - **Button pressed:** `0x214063bd` probably; **a confirmar**.
-- No signal for the popup closing; derive it from the %.
+- **Popup closed:** the car's card signal (`cluster-warning-visibility.md`).

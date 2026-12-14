@@ -65,6 +65,18 @@ class RefuelReadyAlertTest {
     }
 
     @Test
+    fun aClimbingPercentageIsARelease() {
+        assertTrue(RefuelReadyAlert.isReleasing(previous = null, current = 10))
+        assertTrue(RefuelReadyAlert.isReleasing(previous = 0, current = 100))
+        // Resting values, the relock and no reading are not.
+        assertFalse(RefuelReadyAlert.isReleasing(previous = null, current = 0))
+        assertFalse(RefuelReadyAlert.isReleasing(previous = null, current = 100))
+        assertFalse(RefuelReadyAlert.isReleasing(previous = 100, current = 100))
+        assertFalse(RefuelReadyAlert.isReleasing(previous = 100, current = 0))
+        assertFalse(RefuelReadyAlert.isReleasing(previous = 0, current = null))
+    }
+
+    @Test
     fun endsFourSecondsAfterTheDoorUnlocks() {
         // 100 % at ~1 s (measured): the INFO holds until 4.5 s after that.
         assertFalse(RefuelReadyAlert.decide(elapsedMs = 1000, unlockedForMs = 0, anyReading = true))

@@ -58,6 +58,7 @@ import br.com.redesurftank.App;
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger;
 import br.com.redesurftank.havalshisuku.listeners.IDataChanged;
 import br.com.redesurftank.havalshisuku.listeners.IServiceManagerEvent;
+import br.com.redesurftank.havalshisuku.projectors.CarWarningCard;
 import br.com.redesurftank.havalshisuku.models.CameraView;
 import br.com.redesurftank.havalshisuku.models.CarConstants;
 import br.com.redesurftank.havalshisuku.models.CarInfo;
@@ -573,6 +574,7 @@ public class ServiceManager {
                 // Already gone on the car side; re-registering below is what matters.
             }
             try {
+                CarWarningCard.onRegistered(SystemClock.uptimeMillis());
                 service.registerCallback(callback);
                 Log.w(TAG, "Re-registered cluster callback after stale reporting (staleMs=" + staleMs + ")");
                 logPersistentClusterEvent(
@@ -632,6 +634,13 @@ public class ServiceManager {
                 )
         );
         br.com.redesurftank.havalshisuku.diagnostics.BootPrestartTrace.captureOnceAsync("input_listener_registered");
+    }
+
+    /** [change] null: nothing changed. Cluster binder threads; the projector reads CarWarningCard itself. */
+    private void onCarWarningCardChanged(Map<String, ?> change) {
+        if (change == null) return;
+        logPersistentClusterEvent("cluster_car_warning_card", change);
+        dispatchClusterEventOffBinderThread(ServiceManagerEventType.CAR_WARNING_CARD_CHANGED);
     }
 
     private void logPersistentClusterEvent(String event, String detail) {
@@ -885,6 +894,11 @@ public class ServiceManager {
                                         + data.getIntValue()
                         );
                     }
+                    if (msgId == 141 || msgId == 74) {
+                        onCarWarningCardChanged(CarWarningCard.onMessage(
+                                msgId, data.getIntValue(), data.getIntArray_value(), SystemClock.uptimeMillis()));
+                        return;
+                    }
                     if (msgId == 133) {
                         int whichCard = data.getIntValue();
                         int previousCard = clusterCardView;
@@ -988,6 +1002,7 @@ public class ServiceManager {
                 @Override
                 public void onServiceConnected(ComponentName name, IBinder service) {
                     clusterService = IClusterService.Stub.asInterface(service);
+                    CarWarningCard.onRegistered(SystemClock.uptimeMillis());
                     try { clusterService.registerCallback(clusterCallback); } catch (Exception e) {}
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_INSTRUMENT_CUSTOM_MEDIA_INTEGRATION.getKey(), false)) {
                         // startClusterHeartbeat() is synchronized on this manager and
@@ -1001,7 +1016,10 @@ public class ServiceManager {
                         }
                     }
                 }
-                @Override public void onServiceDisconnected(ComponentName name) { clusterService = null; }
+                @Override public void onServiceDisconnected(ComponentName name) {
+                    clusterService = null;
+                    onCarWarningCardChanged(CarWarningCard.onServiceLost());
+                }
             };
             context.bindService(clusterIntent, clusterServiceConnection, Context.BIND_AUTO_CREATE);
 
