@@ -117,6 +117,21 @@ closes it 0.2 s later while stopped when `disableAvmCarStopped` is on. The theme
 `TRIGGER_AVM_CAMERA` does nothing: `ThemeBridgeImpl` passes `OPEN_AVM_ONCE.name` ("OPEN_AVM_ONCE") but
 `SteeringWheelCustomActionType.fromKey` matches the key "open_avm_once" (Impulse bug, not fixed).
 
+### Side-by-side with the screen closed, 2026-12-12 20:16 (car in P)
+
+`VIEW_SOFTSWITCHCMD=1` with the 360° screen closed does **not** give side-by-side: readback stayed 0 and the
+qcarcam picture stayed on the same single view (cluster screenshot through Impulse's camera). `=0` afterwards,
+no change.
+
+Hold test 2026-12-13 13:16 (owner opened and closed the screen with the wheel button, side-by-side view): 2 s and
+15 s after closing, the picture was back on the single view. The app sent `=0` at close as usual, so a close
+without that write was not tested.
+
+`SEL=3` and `SEL=4` with the screen closed, 2026-12-13 19:26 (car in P): the picture did not change either. The
+360° top view (the left 700 px of the picture) is there with the screen closed and shows the ground on both sides.
+
+`SEL=3` with the screen open, then closed, 2026-12-14 09:24 (car in P; opened from the theme action `TRIGGER_AVM_CAMERA`, which now works): while open the cluster showed the real side camera; 1 s and 20 s after `sys.avm.preview_control_action=0` it was back on the rear view. The side view does not survive closing.
+
 ## Host AVM command numbers (`IAVMService.ExecCmd(type, value)`), from BeanAdapterService code
 
 Read 2026-12-12 from the car's own odex with `oatdump --oat-file=/system/app/BeanAdapterService/oat/arm64/BeanAdapterService.odex`

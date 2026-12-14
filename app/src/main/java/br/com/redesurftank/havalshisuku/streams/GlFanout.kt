@@ -246,6 +246,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         }
     }
 
+    /**
+     * The camera view is the car's side-by-side one (both flanks around a strip with the car and
+     * two buttons): draw the flanks only. Set by CameraViewSelector.
+     */
+    @Volatile var cameraSides = false
+
     fun setVariant(handle: Int, variant: String) {
         handler.post {
             val out = outputs[handle] ?: return@post
@@ -1000,6 +1006,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
         if (out.stream == StreamProtocol.STREAM_CAMERA && out.variant == StreamProtocol.VARIANT_FULL) {
             drawCameraPanes(ow, oh, out.effects, out.softTopBottom)
+        } else if (out.stream == StreamProtocol.STREAM_CAMERA && cameraSides &&
+            out.variant == StreamProtocol.VARIANT_CAMERA
+        ) {
+            drawCameraSides(0, ow, ow, oh, out.effects)
         } else if (out.stream == StreamProtocol.STREAM_CAMERA) {
             val (x0, x1) = cameraRegion(out.variant)
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
@@ -1044,6 +1054,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         fillQuad(bx0, 0f, bx1, h, tw, h, left, oh, contain = false, flipV = false)
         drawCameraQuad(fx)
         val right = ow - left - gap
+        if (cameraSides) {
+            drawCameraSides(left + gap, right, ow, oh, fx)
+            return
+        }
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
         drawCameraQuad(fx)
@@ -1113,6 +1127,27 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(aUv)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    /**
+     * The two flanks of the side-by-side view joined in the middle of the pane at [paneLeft],
+     * [paneWidth] wide, at the pane's own scale: black stays where the strip's width was.
+     */
+    private fun drawCameraSides(paneLeft: Int, paneWidth: Int, ow: Int, oh: Int, fx: Boolean) {
+        val (x0, x1) = cameraRegion(StreamProtocol.VARIANT_CAMERA)
+        val source = (x1 - x0) * SIDE_VIEW_SHARE
+        val width = (paneWidth * SIDE_VIEW_SHARE).toInt()
+        val gap = maxOf(2, paneWidth / 400)
+        val start = paneLeft + (paneWidth - 2 * width - gap) / 2
+        val h = cameraH.toFloat()
+        val tw = cameraW.toFloat()
+        GLES20.glViewport(start, 0, width, oh)
+        fillQuad(x0, 0f, x0 + source, h, tw, h, width, oh, contain = false, flipV = false)
+        drawCameraQuad(fx)
+        GLES20.glViewport(start + width + gap, 0, width, oh)
+        fillQuad(x1 - source, 0f, x1, h, tw, h, width, oh, contain = false, flipV = false)
+        drawCameraQuad(fx)
+        GLES20.glViewport(0, 0, ow, oh)
     }
 
     private fun cameraRegion(variant: String): Pair<Float, Float> {
@@ -1327,6 +1362,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         /** AaClusterProtocol: the coded CLUSTER video is 1920x1080, the phone draws the middle 720. */
         const val MAP_CODED_W = 1920
         const val MAP_CODED_H = 1080
+        /** Each flank's share of the side-by-side view: 452 of its 1056 columns (measured 2026-12-12). */
+        private const val SIDE_VIEW_SHARE = 452f / 1056f
         const val MAP_BAND_TOP = 180
         /** Google's guidance card sits right of here (AaClusterVideoHost: x≈1570-1910). */
         const val MAP_CARD_LEFT = 1570

@@ -5761,7 +5761,13 @@ body.native-mock-enabled .dev-background,
   --camera-fade-right: 30%;
 }
 
-/* Beside the car's card or a warning the picture fades out instead, as the map does. */
+/* The one view (Principal) is wide and has little black beside it: a shorter fade shows more of it.
+   The right one stays longer, the menus on the right need it to be readable (owner, 2026-12-12). */
+.camera-backdrop.centered.principal .camera-frame {
+  --camera-fade-left: 10%;
+  --camera-fade-right: 16%;
+}
+
 .camera-backdrop.centered.native-card .camera-frame {
   --camera-fade-right: 0%;
 }

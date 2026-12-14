@@ -327,6 +327,7 @@ export function createCameraScreen(getInsets) {
         backdrop.style.display = view.show ? 'block' : 'none';
         backdrop.classList.toggle('centered', centered);
         backdrop.classList.toggle('dual', placement.variant === 'full');
+        backdrop.classList.toggle('principal', placement.variant === 'camera');
         backdrop.classList.toggle('live', hostState === 'live');
         backdrop.classList.toggle('native-card', centered && nativeCard);
         place(before, 0, area.y, x, area.height);

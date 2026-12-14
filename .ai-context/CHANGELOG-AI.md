@@ -497,3 +497,14 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Estado visível: `maxauto` também nos snapshots do tema; pill MAX depois de RECYCLE (Minimalist); MAX à esquerda do ventilador na barra v2; MAX AUTO ON no menu A/C; chave `app.impulse.max_ac_active` para o Impulse Home (aditiva).
 - Traces: `max_ac_end` (reason/source/key/value) e `max_ac_temp`.
 - Validação: `MaxAcPolicyTest` 10/10; suíte completa: 15 falhas fora desta mudança (14 por `/bin/sh` ou CRLF no Windows, 1 `CompatTranslationLayerTest` com a bridge 1.0.5); renders no emulador (`renderMaxAc`) e tema no simulador. `check-ac-focus-themes.mjs` falha em "live telemetry subscription" (não investigado).
+
+## 2026-12-12 — Minimalist 1.0.13: shorter side fades on the principal camera
+- "Principal" centred: fade 10% left / 16% right (was 22/22). Other views unchanged. Not installed on the car.
+
+## 2026-12-12 — Cluster camera: side-by-side without the centre strip
+- Flanks only while side-by-side is held (app). Not installed. Soft switch confirmed to do nothing with the 360° screen closed.
+
+## 2026-12-14 — Minimalist 1.0.15: shorter "Principal" fades, side-by-side without the strip
+
+Committed set: the two 2026-12-12 entries above. A "Lateral" choice cut from the 360° view was built and
+removed at the owner's request (they want the car's real side camera, which needs the 360° screen open).

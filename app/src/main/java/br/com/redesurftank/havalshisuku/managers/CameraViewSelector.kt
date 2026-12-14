@@ -8,6 +8,7 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.models.CameraView
 import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.utils.TelnetClientWrapper
 import java.util.concurrent.Executors
 
@@ -62,6 +63,7 @@ object CameraViewSelector {
                 main.postDelayed(r, OPEN_SETTLE_MS)
             } else {
                 pendingView = null
+                showSides(false)
                 if (sidesHeld) worker.execute { release("closed") }
             }
         }
@@ -70,7 +72,15 @@ object CameraViewSelector {
     /** ServiceManager: `car.basic.gear_status` changed. */
     @JvmStatic
     fun onGear(value: String?) {
-        if (value == CameraView.GEAR_REVERSE && sidesHeld) worker.execute { release("reverse") }
+        if (value != CameraView.GEAR_REVERSE) return
+        // At once: the rear view must never be drawn as a side-by-side one.
+        showSides(false)
+        if (sidesHeld) worker.execute { release("reverse") }
+    }
+
+    /** Tells the cluster camera whether the picture is the side-by-side one. */
+    private fun showSides(on: Boolean) {
+        ImpulseStreams.fanout.cameraSides = on
     }
 
     private fun gear(): String? = runCatching {
@@ -85,9 +95,20 @@ object CameraViewSelector {
         // The world may have moved on during the settle delay.
         if (!screenOpen() || gear() == CameraView.GEAR_REVERSE) return
         val ok = if (view == CameraView.SIDES) {
-            run("soft 1 ${view.indication}", view.indication, view, reason).also { if (it) sidesHeld = true }
+            run("soft 1 ${view.indication}", view.indication, view, reason).also {
+                if (it) {
+                    sidesHeld = true
+                    // The screen may have closed or R engaged while the write ran.
+                    showSides(screenOpen() && gear() != CameraView.GEAR_REVERSE)
+                }
+            }
         } else {
-            run("sel ${view.sel} ${view.indication}", view.indication, view, reason).also { if (it) sidesHeld = false }
+            run("sel ${view.sel} ${view.indication}", view.indication, view, reason).also {
+                if (it) {
+                    sidesHeld = false
+                    showSides(false)
+                }
+            }
         }
         if (!ok) Log.w(TAG, "view ${view.key} not confirmed")
     }
