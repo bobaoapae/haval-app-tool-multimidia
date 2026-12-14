@@ -2664,6 +2664,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun recomputeWarningState(reason: String, immediate: Boolean = false) {
         // Retried here because theme load can come before the car connection has any values.
         restoreDismissalsIfDue()
+        seedAlarmListForRefuel()
         replayBootPressesIfDue(reason)
         refreshWarningCardTopAnchor()
         val hasCanWarning = unacknowledgedBadgeWarnings().isNotEmpty()
@@ -3107,6 +3108,18 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private var warningKind = RefuelReadyAlert.KIND_WARN
     /** Reads the unlock percentage while the refuel INFO is up; null otherwise. */
     private var refuelInfoJob: Job? = null
+
+    /**
+     * The list as it stands before the car changes it. The car pushes the list only on a change,
+     * so without this the first fuel-door press after a start was taken as the baseline and
+     * missed: no INFO, and the side camera stayed over the car's popup (2026-12-14 18:26).
+     */
+    private fun seedAlarmListForRefuel() {
+        if (lastAlarmListForRefuel != null) return
+        lastAlarmListForRefuel = ServiceManager.getInstance()
+                .getData(CarConstants.CAR_IPK_SETTING_ALARM_HIS_INFO_LIST.value)
+                ?.takeIf { it.isNotBlank() }
+    }
 
     /**
      * Raises the INFO, then reads the unlock percentage every [RefuelReadyAlert.POLL_MS] until

@@ -1,3 +1,8 @@
+## 2026-12-14 — First fuel-door press after a start now raises the INFO
+
+- The alarm list is read at start, so the side camera hides for the car's fuel-door popup. No theme or bridge change.
+- Validated: `RefuelReadyAlertTest` OK (`-x installCarPlayAgentDependencies`). Not checked on the car by this session.
+
 ## 2026-12-14 — Camera guide lines kept in reverse and on the 360° view
 
 - `CameraGuideLines.wanted` now also shows the lines in R and while the cluster camera is `birdseye`/`full`; `ClusterCameraHost` reports the view. No theme or bridge change.

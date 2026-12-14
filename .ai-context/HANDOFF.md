@@ -1,3 +1,10 @@
+# Side camera stayed up during the fuel-door popup — 2026-12-14
+
+- Cause: `alarm_his_info_list` is only pushed on a change, so the first 063 after an app start was taken as the baseline and raised no INFO (car, 18:26:53).
+- Fix: `seedAlarmListForRefuel()` in `InstrumentProjector2.kt` reads the list before the car changes it.
+- Tests: `RefuelReadyAlertTest` OK in a clean copy (HEAD + this edit). Not tried on the car by this session.
+- Next: check on the car after a head-unit restart (063 stays in the list until then). The warning-visibility session is putting the edit in its own car build.
+
 # Camera guide lines in reverse and 360° — 2026-12-14
 
 - Owner request: keep the path lines in R and on the 360° view; hidden only on "Principal" out of R.
