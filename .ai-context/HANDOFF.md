@@ -69,6 +69,8 @@ Detalhes: docs/architecture/carplay-early-mount-cluster.md e tbt-host-card.md se
 mudanca de avisos de outra sessao + esta): card do cluster fechado em volta do conteudo (`compact`), HUD com seta sobre
 distancia e "em seguida" embaixo (`stacked`, ate 0.8x). Visto no carro parado. Falta: dirigir; quadros de transicao do
 telefone (587x167, 420x145) aparecem por ~0.3 s ao abrir.
+12-15 00:10-00:17: gravacoes do cartao e do mapa completo (Waze, parado): cartao so tem imagem (sem SEI/dados);
+mapa completo sem a pilula de manobra, com e sem a tela do cartao. Helper restaurado (url mapa, card=1, sem gravacao).
 
 ## Scope
 

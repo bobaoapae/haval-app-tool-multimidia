@@ -246,6 +246,9 @@ opens the map on guidance **or** that state, with every other gate unchanged. HU
 - Still to confirm: that the map closes when an Apple/Google Maps route ends.
 - Full layout, tried by hand 12-12 19:52: with `url=maps:/car/instrumentcluster` the stream also carries Waze's own
   turn card (arrow + distance), as a picture only. Not built; the owner does not want picture reading for now.
+  Retried 12-15 00:13-00:17 (parked, same Waze route, recorded): no turn pill on the full-layout map, neither with
+  the separate card display on (7 s) nor off (77 s). The card stream (`instructioncard`) carries only the picture:
+  SPS, PPS, IDR and P slices, no SEI; arrow, distance, "em seguida" and next arrow, nothing else.
 
 ## Waze turn data: open investigation (2026-12-12/13)
 
