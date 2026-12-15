@@ -290,7 +290,7 @@ Maps turns arrive while Waze is on screen).
 about x 580-760, y 330-390. Guidance callbacks stayed silent as before. The map page was put back at 09:45 and checked
 at 09:46 (Waze map live on D3). It is a picture: no arrow/distance/street values for the themes.
 
-### Map and turn card together (2026-12-14: both streams proven on the car; app part installed 18:27, live iPhone test pending)
+### Map and turn card together (2026-12-14: both streams proven on the car; live iPhone test passed 12-14 23:43, sizes adjusted 12-15)
 
 The iPhone accepts **two** alternate displays in one session (car 09:55, parked): 1920x720 `instrumentcluster/map` and
 640x240 `instrumentcluster/instructioncard` (98x37 mm). Both streams (type 111, told apart by uuid) opened by
@@ -307,8 +307,12 @@ display gives no sharper card.
 - Frames since the last key frame are kept (`frames`) and the decoder reads them at its own pace. The first version
   dropped a frame when the decoder was not ready within 30 ms: at 40 ms between frames the card stayed blank (replay,
   12-14 18:00). It asks for a key frame only when it has none, or after 300 frames without one.
-- The same picture goes to the HUD (`HudOverlayController.onPicture`): where the arrow and distance go, at most 128 px
-  wide and clear of the arcs (`HudOverlayModel.picturePlacement`), multiplied by the HUD text colour. Guidance data, a
+- Layout only, nothing read: the phone spreads the card over 640 px (arrow and distance on top; "em seguida" and the
+  next arrow ~400 px apart below). The cluster gets `CarPlayTurnCardPolicy.compact` (holes of 48+ px closed to 32, line
+  gap at most 16); the HUD gets `stacked` (arrow over distance, then the second line with its hole closed to 12).
+  Owner 12-14/15: full-width card too big for its content; HUD too small (~17 px), then too big at 1.17x.
+- The HUD picture (`HudOverlayController.onPicture`) goes where the arrow and distance go, at most 0.8x and 128 px
+  wide, clear of the arcs (`HudOverlayModel.picturePlacement`), multiplied by the HUD text colour. Guidance data, a
   radar alert, the HUD's navigation switch and the Original layout hide it. "Show the turn from X m" cannot apply: the
   distance is inside the picture.
 - The picture is trimmed to what is drawn, black becomes transparent, and goes as an inline PNG (~3.5 KB) to the host

@@ -1,6 +1,7 @@
 package br.com.redesurftank.havalshisuku.navigation
 
 import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Inputs
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Picture
 import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Plane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,5 +58,60 @@ class CarPlayTurnCardPolicyTest {
         val red = CarPlayTurnCardPolicy.argb(76, 85, 255)
         assertEquals(255, red shr 16 and 0xff)
         assertTrue((red shr 8 and 0xff) < 10 && (red and 0xff) < 10)
+    }
+
+    /** Waze's two lines as the phone spread them (car 12-14 23:43): arrow and distance, then "em seguida" and the next arrow. */
+    private val twoLines: Picture = run {
+        val w = 410
+        val px = IntArray(w * 240)
+        fun box(x: IntRange, y: IntRange) { for (r in y) for (c in x) px[r * w + c] = -1 }
+        box(30..75, 10..65) // arrow
+        box(115..150, 25..55); box(160..190, 25..55) // "20" "m"
+        box(0..40, 170..195); box(50..130, 170..195) // "em" "seguida"
+        box(380..405, 165..200) // next arrow, far right
+        Picture(w, 240, px)
+    }
+
+    private fun Picture.ink(x: Int, y: Int) = pixels[y * width + x] != 0
+
+    @Test fun theClusterGetsTheWideHolesClosed() {
+        val c = CarPlayTurnCardPolicy.compact(twoLines)
+        assertEquals(195, c.width) // the top line decides; "em seguida" and its arrow are 32 px apart
+        assertEquals(112, c.height) // 56 + 36, line gap 99 -> 16, 2 px around
+        assertTrue(c.ink(2 + 30, 2)) // arrow where it was
+        assertTrue(c.ink(2 + 115 + 5, 2 + 15)) // the distance keeps its 39 px from the arrow
+        assertTrue(c.ink(2 + 131 + 32, 2 + 56 + 16)) // next arrow right after "seguida"
+        assertFalse(c.ink(2 + 135, 2 + 56 + 16 + 10))
+    }
+
+    @Test fun aTightCardStaysAsItIs() {
+        val one = Picture(20, 10, IntArray(200) { -1 })
+        assertTrue(CarPlayTurnCardPolicy.compact(one) === one)
+    }
+
+    @Test fun theHudGetsTheMainLineStackedAndTheNextLineUnder() {
+        val h = CarPlayTurnCardPolicy.stacked(twoLines)
+        assertEquals(173, h.width) // "em seguida" + 12 + next arrow = 169, 2 px around
+        assertEquals(147, h.height) // arrow 56 + 8 + distance 31 + 12 + next line 36, 2 px around
+        assertTrue(h.ink(2 + (169 - 46) / 2, 2)) // arrow centred on top
+        assertTrue(h.ink(2 + (169 - 76) / 2, 2 + 56 + 8)) // distance below it
+        assertTrue(h.ink(2, 2 + 56 + 8 + 31 + 12 + 5)) // "em seguida"
+        assertTrue(h.ink(2 + 131 + 12, 2 + 56 + 8 + 31 + 12)) // next arrow, 12 px after it
+        assertFalse(h.ink(2 + 135, 2 + 56 + 8 + 31 + 12 + 10))
+    }
+
+    @Test fun oneLineIsJustStacked() {
+        val one = Picture(80, 20, IntArray(80 * 20)).also { p ->
+            for (r in 0 until 20) { for (c in 0..9) p.pixels[r * 80 + c] = -1; for (c in 50..79) p.pixels[r * 80 + c] = -1 }
+        }
+        val h = CarPlayTurnCardPolicy.stacked(one)
+        assertEquals(34, h.width)
+        assertEquals(20 + 8 + 20 + 4, h.height)
+    }
+
+    @Test fun gapsAreMeasuredNotRead() {
+        assertEquals(listOf(0..2, 10..12), CarPlayTurnCardPolicy.runs(BooleanArray(13) { it < 3 || it >= 10 }, 5))
+        assertEquals(listOf(0..12), CarPlayTurnCardPolicy.runs(BooleanArray(13) { it < 3 || it >= 10 }, 8))
+        assertEquals(emptyList<IntRange>(), CarPlayTurnCardPolicy.runs(BooleanArray(4), 1))
     }
 }

@@ -331,9 +331,16 @@ object CarPlayTurnCard {
             )
             if (pictures > 0 && picture?.signature == signature) return
             signature = picture?.signature
-            if (pictures++ < 3) event("picture", "width" to (picture?.width ?: 0), "height" to (picture?.height ?: 0))
-            val next = picture?.let { encode(it) } ?: "null"
-            main.post { if (decoder === this && !stopping) publish(next, picture) }
+            // The cluster gets the lines closed up, the HUD the main line stacked (owner 12-14: card too wide,
+            // HUD too small).
+            val card = picture?.let { CarPlayTurnCardPolicy.compact(it) }
+            val hud = picture?.let { CarPlayTurnCardPolicy.stacked(it) }
+            if (pictures++ < 3) event(
+                "picture", "width" to (picture?.width ?: 0), "height" to (picture?.height ?: 0),
+                "card" to "${card?.width ?: 0}x${card?.height ?: 0}", "hud" to "${hud?.width ?: 0}x${hud?.height ?: 0}"
+            )
+            val next = card?.let { encode(it) } ?: "null"
+            main.post { if (decoder === this && !stopping) publish(next, hud) }
         }
     }
 

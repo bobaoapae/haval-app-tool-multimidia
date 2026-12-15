@@ -15,6 +15,13 @@
 - `CameraGuideLines.wanted` now also shows the lines in R and while the cluster camera is `birdseye`/`full`; `ClusterCameraHost` reports the view. No theme or bridge change.
 - Validated: `CameraGuideLinesTest` 3/3 and `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Installed 17:59 in P; lines seen on the 360° view.
 
+## 2026-12-15 - CarPlay/Waze: tamanho do cartao no cluster e no HUD
+
+- Dono: cartao do cluster grande demais para o conteudo; HUD pequeno, depois grande. So layout (vaos medidos, nada lido):
+  `CarPlayTurnCardPolicy.compact` (cluster) e `stacked` (HUD: seta sobre distancia, "em seguida" embaixo, ate 0.8x).
+- Testes: CarPlayTurnCardPolicyTest 11, HudPictureTest 5, HudOverlayModelTest 28 ok; build debug ok. Instalado 00:05,
+  visto no carro parado com o Waze. No v10.
+
 ## 2026-12-14 - CarPlay: cartao de manobra do Waze ao lado do mapa e no HUD (instalado 18:27, sem teste com iPhone)
 
 - O iPhone aceitou duas telas extras na mesma sessao (carro, 09:55, parado): mapa 1920x720 e cartao de manobra 640x240.

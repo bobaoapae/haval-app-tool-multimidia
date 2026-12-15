@@ -1292,14 +1292,21 @@ object HudOverlayModel {
 
     /** Centre row of the phone's turn card: the big arrow's, also the AR column's icon and distance. */
     const val PICTURE_CENTER_Y = (TBT_TOP + TBT_BOTTOM) / 2
-    /** Waze's arrow and distance (177x60) end up 43 px tall: next to the speed, not competing with it. */
+    /** Keeps the picture beside the speed, not competing with it. */
     const val PICTURE_MAX_WIDTH = 128f
+    /**
+     * The phone draws its arrow ~55 px tall and the distance ~28 px. Both lines side by side came out ~17 px: too small
+     * (owner 12-14). Stacked ([CarPlayTurnCardPolicy.stacked]) at 1.17x: too big (owner 12-15 00:01). So at most 0.8x:
+     * arrow ~44 px, distance ~22 px.
+     */
+    const val PICTURE_MAX_SCALE = 0.8f
 
-    /** Left, top and scale of a [width]x[height] turn card: at most its own size, clear of the arcs. */
+    /** Left, top and scale of a [width]x[height] turn card: at most [PICTURE_MAX_SCALE], clear of the arcs. */
     fun picturePlacement(width: Int, height: Int, arcs: Boolean, wideArcs: Boolean): Triple<Float, Float, Float> {
-        val tall = minOf(height.toFloat(), TBT_BOTTOM - TBT_TOP)
+        val fit = minOf(PICTURE_MAX_SCALE, (TBT_BOTTOM - TBT_TOP) / height, PICTURE_MAX_WIDTH / width)
+        val tall = height * fit
         val right = if (arcs) columnRightAt(PICTURE_CENTER_Y + tall / 2, tall, wideArcs) else BOX_RIGHT
-        val scale = minOf(1f, tall / height, minOf(PICTURE_MAX_WIDTH, right - TRIP_MIN_LEFT) / width)
+        val scale = minOf(fit, (right - TRIP_MIN_LEFT) / width)
         return Triple(columnLeft(width * scale, right), PICTURE_CENTER_Y - height * scale / 2, scale)
     }
 

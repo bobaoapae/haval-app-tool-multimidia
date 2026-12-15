@@ -37,17 +37,24 @@ class HudPictureTest {
 
     @Test fun staysInTheFreeAreaLeftOfTheSpeed() {
         for (gauges in listOf(Gauges.BARS, Gauges.ARCS)) for (wide in listOf(false, true))
-            for ((w, h) in listOf(177 to 60, 60 to 60, 640 to 240, 300 to 40, 80 to 200)) {
+            for ((w, h) in listOf(177 to 60, 60 to 60, 640 to 240, 300 to 40, 80 to 200, 80 to 99, 30 to 20)) {
                 val arcs = gauges == Gauges.ARCS
                 val (left, top, scale) = HudOverlayModel.picturePlacement(w, h, arcs, wide)
                 val what = "$w x $h arcs=$arcs wide=$wide"
-                assertTrue(what, scale in 0.1f..1f)
+                assertTrue(what, scale in 0.1f..HudOverlayModel.PICTURE_MAX_SCALE)
                 assertTrue(what, left >= HudOverlayModel.TRIP_MIN_LEFT - 0.01f)
                 assertTrue(what, top >= HudOverlayModel.TBT_TOP - 0.01f && top + h * scale <= HudOverlayModel.TBT_BOTTOM + 0.01f)
                 val limit = if (!arcs) HudOverlayModel.BOX_RIGHT
                 else HudOverlayModel.columnRightAt(top + h * scale, h * scale, wide)
                 assertTrue(what, left + w * scale <= limit + 0.01f)
             }
+    }
+
+    @Test fun aStackedArrowAndDistanceKeepsTheChosenSize() {
+        // Waze's main line stacked (CarPlayTurnCardPolicy.stacked), 92x96 on the car 12-15: 0.8x, centred.
+        val (_, top, scale) = HudOverlayModel.picturePlacement(92, 96, arcs = true, wideArcs = false)
+        assertEquals(HudOverlayModel.PICTURE_MAX_SCALE, scale, 0.001f)
+        assertEquals(HudOverlayModel.PICTURE_CENTER_Y - 96 * scale / 2, top, 0.01f)
     }
 
     @Test fun theSamePictureDoesNotRedraw() {

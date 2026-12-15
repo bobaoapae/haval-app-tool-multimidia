@@ -82,4 +82,131 @@ object CarPlayTurnCardPolicy {
         if (peak < 16) return 0
         return (peak shl 24) or (r * 255 / peak shl 16) or (g * 255 / peak shl 8) or (b * 255 / peak)
     }
+
+    // ---- Layout only. The phone spreads its card over 640 px: "20 m" on top, "em seguida" and the next arrow
+    // ---- ~400 px apart below it (car 12-14 23:43). Only empty rows and columns are measured; nothing is read.
+
+    /** Empty rows that split the card into lines. */
+    private const val LINE_GAP = 12
+    /** A line gap kept on the cluster at most (the phone left ~75 px). */
+    private const val LINE_GAP_SHOWN = 16
+    /** Empty columns that are a hole in a line on the cluster (arrow to distance is ~40, a word space ~8). */
+    private const val HOLE = 48
+    private const val HOLE_SHOWN = 32
+    /** Empty columns between the parts stacked on the HUD (arrow | distance). */
+    private const val PART_GAP = 24
+    private const val STACK_GAP = 8
+    /** Before the second line on the HUD, and its hole once closed. */
+    private const val NEXT_GAP = 12
+    private const val NEXT_HOLE_SHOWN = 12
+    /** A line this thin is noise, not the main line. */
+    private const val MIN_LINE = 4
+
+    /** Runs of true in [ink]; runs fewer than [gap] apart are one. */
+    internal fun runs(ink: BooleanArray, gap: Int): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        var start = -1
+        var end = -1
+        for (i in ink.indices) {
+            if (!ink[i]) continue
+            if (start >= 0 && i - end - 1 < gap) {
+                end = i
+                continue
+            }
+            if (start >= 0) out += start..end
+            start = i
+            end = i
+        }
+        if (start >= 0) out += start..end
+        return out
+    }
+
+    private fun Picture.ink(x: Int, y: Int) = (pixels[y * width + x] ushr 24) >= INK
+
+    private fun lines(p: Picture) = runs(BooleanArray(p.height) { y -> (0 until p.width).any { p.ink(it, y) } }, LINE_GAP)
+
+    private fun parts(p: Picture, rows: IntRange, gap: Int) =
+        runs(BooleanArray(p.width) { x -> rows.any { p.ink(x, it) } }, gap)
+
+    private val IntRange.size get() = last - first + 1
+
+    private fun copy(p: Picture, cols: IntRange, rows: IntRange, out: IntArray, outWidth: Int, x: Int, y: Int) {
+        for (row in rows) System.arraycopy(p.pixels, row * p.width + cols.first, out, (y + row - rows.first) * outWidth + x, cols.size)
+    }
+
+    /** For the cluster card: the same lines, with the wide holes and the space between lines closed up. */
+    fun compact(p: Picture): Picture {
+        val lines = lines(p)
+        if (lines.isEmpty()) return p
+        val layout = lines.map { rows -> rows to parts(p, rows, HOLE) }
+        val lead = layout.minOf { it.second.first().first }
+        val width = layout.maxOf { (_, parts) ->
+            parts.first().first - lead + parts.sumOf { it.size } + (parts.size - 1) * HOLE_SHOWN
+        } + 2 * PADDING
+        val gaps = lines.zipWithNext { a, b -> minOf(b.first - a.last - 1, LINE_GAP_SHOWN) }
+        val height = lines.sumOf { it.size } + gaps.sum() + 2 * PADDING
+        if (width >= p.width && height >= p.height) return p
+        val out = IntArray(width * height)
+        var y = PADDING
+        layout.forEachIndexed { i, (rows, parts) ->
+            var x = PADDING + parts.first().first - lead
+            for (cols in parts) {
+                copy(p, cols, rows, out, width, x, y)
+                x += cols.size + HOLE_SHOWN
+            }
+            y += rows.size + (gaps.getOrNull(i) ?: 0)
+        }
+        return Picture(width, height, out)
+    }
+
+    /** The ink of [cols] x [rows], rows trimmed to the ink. */
+    private fun crop(p: Picture, cols: IntRange, rows: IntRange): Picture {
+        val ink = runs(BooleanArray(rows.size) { r -> cols.any { p.ink(it, rows.first + r) } }, Int.MAX_VALUE).first()
+        val tight = (rows.first + ink.first)..(rows.first + ink.last)
+        val out = IntArray(cols.size * tight.size)
+        copy(p, cols, tight, out, cols.size, 0, 0)
+        return Picture(cols.size, tight.size, out)
+    }
+
+    /** One line with its holes of [hole] or more columns closed to [shown]. */
+    private fun closeUp(p: Picture, rows: IntRange, hole: Int, shown: Int): Picture {
+        val parts = parts(p, rows, hole)
+        val width = parts.sumOf { it.size } + (parts.size - 1) * shown
+        val out = IntArray(width * rows.size)
+        var x = 0
+        for (cols in parts) {
+            copy(p, cols, rows, out, width, x, 0)
+            x += cols.size + shown
+        }
+        return Picture(width, rows.size, out)
+    }
+
+    /** [blocks] one above the other, centred; [gaps] between them. */
+    private fun stack(blocks: List<Picture>, gaps: List<Int>): Picture {
+        val width = blocks.maxOf { it.width } + 2 * PADDING
+        val height = blocks.sumOf { it.height } + gaps.sum() + 2 * PADDING
+        val out = IntArray(width * height)
+        var y = PADDING
+        blocks.forEachIndexed { i, b ->
+            copy(b, 0 until b.width, 0 until b.height, out, width, (width - b.width) / 2, y)
+            y += b.height + (gaps.getOrNull(i) ?: 0)
+        }
+        return Picture(width, height, out)
+    }
+
+    /**
+     * For the HUD: the main (first) line with its parts one above the other, arrow over distance; under it the
+     * second line ("em seguida" and the next arrow, owner 12-15) with its hole closed. Centred.
+     */
+    fun stacked(p: Picture): Picture {
+        val lines = lines(p).filter { it.size >= MIN_LINE }
+        val main = lines.firstOrNull() ?: return p
+        val blocks = parts(p, main, PART_GAP).map { crop(p, it, main) }.toMutableList()
+        val gaps = MutableList(blocks.size - 1) { STACK_GAP }
+        lines.getOrNull(1)?.let {
+            blocks += closeUp(p, it, PART_GAP, NEXT_HOLE_SHOWN)
+            gaps += NEXT_GAP
+        }
+        return stack(blocks, gaps)
+    }
 }

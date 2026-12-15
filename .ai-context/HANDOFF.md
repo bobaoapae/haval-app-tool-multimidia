@@ -65,6 +65,10 @@ Proximos passos (com o iPhone): rota no Waze, ver `carplay_turn_card` no log; sa
 CarPlay; Google Maps deve manter o card normal; conferir o HUD no vidro; depois dirigir.
 Riscos: iPhone recusar a segunda tela (cai para so o mapa); iPhone nao responder ao pedido de key frame.
 Detalhes: docs/architecture/carplay-early-mount-cluster.md e tbt-host-card.md secao 13.
+2026-12-14 23:43: teste com iPhone ok (Waze). 12-15 00:05 instalado e no v10 (copia limpa C:/wt-tc3 = 761ac903 +
+mudanca de avisos de outra sessao + esta): card do cluster fechado em volta do conteudo (`compact`), HUD com seta sobre
+distancia e "em seguida" embaixo (`stacked`, ate 0.8x). Visto no carro parado. Falta: dirigir; quadros de transicao do
+telefone (587x167, 420x145) aparecem por ~0.3 s ao abrir.
 
 ## Scope
 
