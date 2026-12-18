@@ -689,9 +689,11 @@ function normalizeHostTbtConfig(raw) {
     };
 }
 
-// The phone's own turn card (CarPlayTurnCard.kt): drawn larger than the phone sends it, inside the card's width.
+// The phone's own turn card (CarPlayTurnCard.kt): drawn larger than the phone sends it. The height sets the size
+// (a short card is ~213x110: 1.36x); a long street name makes the card wider, up to 640, before anything shrinks
+// (owner 12-18; was 485, the normal card's width).
 const PICTURE_SCALE = 1.5;
-const PICTURE_MAX_WIDTH = 485;
+const PICTURE_MAX_WIDTH = 640;
 const PICTURE_MAX_HEIGHT = 150;
 
 /** `{src, w, h}` as `{src, width, height}` at the size it is shown, or null. Only an inline PNG is accepted. */

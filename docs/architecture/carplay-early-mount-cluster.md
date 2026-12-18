@@ -314,8 +314,11 @@ display gives no sharper card.
   next arrow ~400 px apart below). The cluster gets `CarPlayTurnCardPolicy.compact` (holes of 48+ px closed to 32, line
   gap at most 16); the HUD gets `stacked` (arrow over distance, then the second line with its hole closed to 12).
   Owner 12-14/15: full-width card too big for its content; HUD too small (~17 px), then too big at 1.17x.
-- The HUD picture (`HudOverlayController.onPicture`) goes where the arrow and distance go, at most 0.8x and 128 px
-  wide, clear of the arcs (`HudOverlayModel.picturePlacement`), multiplied by the HUD text colour. Guidance data, a
+- The HUD picture (`HudOverlayController.onPicture`) goes where the arrow and distance go, clear of the arcs,
+  multiplied by the HUD text colour. Each piece (arrow, distance, a street under it, the "em seguida" line) is sized
+  on its own (`HudOverlayModel.picturePieces`): the arrow sets the size (at most 0.8x and 128 px wide), the others get
+  that size when they fit, else less, and are left out below 0.5x or when the column is full. So a long street name
+  never shrinks the arrow and distance (owner 12-18). Cluster card: up to 640 px wide at the same scale. Guidance data, a
   radar alert, the HUD's navigation switch and the Original layout hide it. "Show the turn from X m" cannot apply: the
   distance is inside the picture.
 - The picture is trimmed to what is drawn, black becomes transparent, and goes as an inline PNG (~3.5 KB) to the host

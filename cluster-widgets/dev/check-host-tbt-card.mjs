@@ -208,6 +208,21 @@ test("the phone's own card shows only without guidance, radar or sample", () => 
     assert.ok(parseInt(p.strip().find('impulse-tbt-picture').style.height, 10) <= 150, 'stays inside the card');
 });
 
+test('a long street name widens the card instead of shrinking the arrow', () => {
+    const p = makePage();
+    const t = p.win.__impulseTbt;
+    const size = () => {
+        const img = p.strip().find('impulse-tbt-picture');
+        return [parseInt(img.style.width, 10), parseInt(img.style.height, 10)];
+    };
+    t.setPicture({ ...PICTURE, w: 213, h: 110 }); // Waze, car 12-15: the height sets the size
+    assert.deepEqual(size(), [290, 150]);
+    t.setPicture({ ...PICTURE, w: 420, h: 110 }); // same height, long name: same scale, wider
+    assert.deepEqual(size(), [573, 150]);
+    t.setPicture({ ...PICTURE, w: 640, h: 110 }); // past 640 wide it has to shrink
+    assert.ok(size()[0] <= 640 && size()[1] < 150);
+});
+
 test('a theme that rebuilds <body> gets the card back on the next push', () => {
     const p = makePage();
     p.doc.body.children.splice(0).forEach((c) => { c.parentNode = null; });

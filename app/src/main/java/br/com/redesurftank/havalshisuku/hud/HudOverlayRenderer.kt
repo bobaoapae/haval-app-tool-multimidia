@@ -368,16 +368,22 @@ class HudOverlayRenderer {
     private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var pictureBitmap: Bitmap? = null
     private var pictureOf: CarPlayTurnCardPolicy.Picture? = null
+    private val pieceRect = android.graphics.Rect()
 
     private fun drawPicture(canvas: Canvas, picture: CarPlayTurnCardPolicy.Picture, arcs: Boolean, wideArcs: Boolean) {
         if (pictureOf !== picture) {
             pictureOf = picture
             pictureBitmap = Bitmap.createBitmap(picture.pixels, picture.width, picture.height, Bitmap.Config.ARGB_8888)
         }
-        val (left, top, scale) = M.picturePlacement(picture.width, picture.height, arcs, wideArcs)
         picturePaint.colorFilter = PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY)
-        badgeRect.set(left, top, left + picture.width * scale, top + picture.height * scale)
-        canvas.drawBitmap(pictureBitmap!!, null, badgeRect, picturePaint)
+        val pieces = picture.pieces.ifEmpty { listOf(CarPlayTurnCardPolicy.Piece(0, 0, picture.width, picture.height)) }
+        val placed = M.picturePieces(pieces.map { it.width to it.height }, arcs, wideArcs)
+        pieces.forEachIndexed { i, piece ->
+            val (left, top, scale) = placed[i] ?: return@forEachIndexed
+            pieceRect.set(piece.x, piece.y, piece.x + piece.width, piece.y + piece.height)
+            badgeRect.set(left, top, left + piece.width * scale, top + piece.height * scale)
+            canvas.drawBitmap(pictureBitmap!!, pieceRect, badgeRect, picturePaint)
+        }
     }
 
     // Radar card: red ring like a speed-limit sign; the limit (and the distance) turn red while

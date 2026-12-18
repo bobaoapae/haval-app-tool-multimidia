@@ -1301,13 +1301,40 @@ object HudOverlayModel {
      */
     const val PICTURE_MAX_SCALE = 0.8f
 
+    /** Below this a piece other than the arrow (a long street, "em seguida") is too small to read: left out. */
+    const val PICTURE_PIECE_MIN_SCALE = 0.5f
+    const val PICTURE_PIECE_GAP = 5f
+
     /** Left, top and scale of a [width]x[height] turn card: at most [PICTURE_MAX_SCALE], clear of the arcs. */
-    fun picturePlacement(width: Int, height: Int, arcs: Boolean, wideArcs: Boolean): Triple<Float, Float, Float> {
-        val fit = minOf(PICTURE_MAX_SCALE, (TBT_BOTTOM - TBT_TOP) / height, PICTURE_MAX_WIDTH / width)
-        val tall = height * fit
-        val right = if (arcs) columnRightAt(PICTURE_CENTER_Y + tall / 2, tall, wideArcs) else BOX_RIGHT
-        val scale = minOf(fit, (right - TRIP_MIN_LEFT) / width)
-        return Triple(columnLeft(width * scale, right), PICTURE_CENTER_Y - height * scale / 2, scale)
+    fun picturePlacement(width: Int, height: Int, arcs: Boolean, wideArcs: Boolean): Triple<Float, Float, Float> =
+        picturePieces(listOf(width to height), arcs, wideArcs).single()!!
+
+    /**
+     * Left, top and scale of each piece of the phone's turn card, top to bottom, or null for one left out. The
+     * first (the arrow) sets the size, up to [PICTURE_MAX_SCALE]; the others get the same size when they fit the
+     * width, else less, and are left out below [PICTURE_PIECE_MIN_SCALE] or when the column is full (last first).
+     * So a long street name never shrinks the arrow and distance (owner 12-18).
+     */
+    fun picturePieces(sizes: List<Pair<Int, Int>>, arcs: Boolean, wideArcs: Boolean): List<Triple<Float, Float, Float>?> {
+        val room = TBT_BOTTOM - TBT_TOP
+        val (w0, h0) = sizes.first()
+        var size = minOf(PICTURE_MAX_SCALE, room / h0, PICTURE_MAX_WIDTH / w0)
+        fun scaleOf(i: Int) = if (i == 0) size else minOf(size, PICTURE_MAX_WIDTH / sizes[i].first)
+        val shown = sizes.indices.filter { it == 0 || scaleOf(it) >= PICTURE_PIECE_MIN_SCALE }.toMutableList()
+        fun tall() = shown.sumOf { (sizes[it].second * scaleOf(it)).toDouble() }.toFloat() + PICTURE_PIECE_GAP * (shown.size - 1)
+        while (tall() > room && shown.size > 1) shown.removeAt(shown.lastIndex)
+        if (tall() > room) size = room / h0
+        val out = MutableList<Triple<Float, Float, Float>?>(sizes.size) { null }
+        var top = PICTURE_CENTER_Y - tall() / 2
+        for (i in shown) {
+            val (w, h) = sizes[i]
+            var scale = scaleOf(i)
+            val right = if (arcs) columnRightAt(top + h * scale, h * scale, wideArcs) else BOX_RIGHT
+            scale = minOf(scale, (right - TRIP_MIN_LEFT) / w)
+            out[i] = Triple(columnLeft(w * scale, right), top, scale)
+            top += h * scaleOf(i) + PICTURE_PIECE_GAP
+        }
+        return out
     }
 
     /** "350" + "m", or "1.2" + "km" from 1 km, as the turn-by-turn distance reads. */

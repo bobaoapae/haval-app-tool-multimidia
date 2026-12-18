@@ -2,6 +2,7 @@ package br.com.redesurftank.havalshisuku.navigation
 
 import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Inputs
 import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Picture
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Piece
 import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy.Plane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +99,20 @@ class CarPlayTurnCardPolicyTest {
         assertTrue(h.ink(2, 2 + 56 + 8 + 31 + 12 + 5)) // "em seguida"
         assertTrue(h.ink(2 + 131 + 12, 2 + 56 + 8 + 31 + 12)) // next arrow, 12 px after it
         assertFalse(h.ink(2 + 135, 2 + 56 + 8 + 31 + 12 + 10))
+        assertEquals( // arrow, distance, next line: each sized on its own by the HUD
+            listOf(Piece(63, 2, 46, 56), Piece(48, 66, 76, 31), Piece(2, 109, 169, 36)), h.pieces
+        )
+    }
+
+    @Test fun aStreetUnderTheDistanceIsItsOwnPiece() {
+        val w = 640
+        val px = IntArray(w * 200)
+        fun box(x: IntRange, y: IntRange) { for (r in y) for (c in x) px[r * w + c] = -1 }
+        box(20..70, 20..80) // arrow
+        box(110..180, 20..50) // distance
+        box(110..600, 60..85) // a long street under it
+        val h = CarPlayTurnCardPolicy.stacked(Picture(w, 200, px))
+        assertEquals(listOf(51 to 61, 71 to 31, 491 to 26), h.pieces.map { it.width to it.height })
     }
 
     @Test fun oneLineIsJustStacked() {

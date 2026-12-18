@@ -30,7 +30,13 @@ object CarPlayTurnCardPolicy {
     }
 
     /** ARGB, not premultiplied; black became transparent. */
-    class Picture(val width: Int, val height: Int, val pixels: IntArray) {
+    class Picture(
+        val width: Int,
+        val height: Int,
+        val pixels: IntArray,
+        /** HUD only ([stacked]): where each piece sits in [pixels], top to bottom; the first is the arrow. */
+        val pieces: List<Piece> = emptyList()
+    ) {
         /** Coarse, so the encoder refining the same picture does not count as a change. */
         val signature: Int = pixels.fold(31 * width + height) { hash, p -> 31 * hash + (p ushr 30) }
 
@@ -39,6 +45,8 @@ object CarPlayTurnCardPolicy {
 
         override fun hashCode(): Int = signature
     }
+
+    data class Piece(val x: Int, val y: Int, val width: Int, val height: Int)
 
     /** Below this brightness a pixel is the card's black background or its compression noise. */
     private const val INK = 48
@@ -99,6 +107,8 @@ object CarPlayTurnCardPolicy {
     /** Before the second line on the HUD, and its hole once closed. */
     private const val NEXT_GAP = 12
     private const val NEXT_HOLE_SHOWN = 12
+    /** Empty rows that split a part of the main line (distance over street) into pieces for the HUD. */
+    private const val SUB_LINE_GAP = 4
     /** A line this thin is noise, not the main line. */
     private const val MIN_LINE = 4
 
@@ -181,27 +191,44 @@ object CarPlayTurnCardPolicy {
         return Picture(width, rows.size, out)
     }
 
-    /** [blocks] one above the other, centred; [gaps] between them. */
+    /** [blocks] one above the other, centred; [gaps] between them. Each block is a [Piece]. */
     private fun stack(blocks: List<Picture>, gaps: List<Int>): Picture {
         val width = blocks.maxOf { it.width } + 2 * PADDING
         val height = blocks.sumOf { it.height } + gaps.sum() + 2 * PADDING
         val out = IntArray(width * height)
+        val pieces = ArrayList<Piece>(blocks.size)
         var y = PADDING
         blocks.forEachIndexed { i, b ->
-            copy(b, 0 until b.width, 0 until b.height, out, width, (width - b.width) / 2, y)
+            val x = (width - b.width) / 2
+            copy(b, 0 until b.width, 0 until b.height, out, width, x, y)
+            pieces += Piece(x, y, b.width, b.height)
             y += b.height + (gaps.getOrNull(i) ?: 0)
         }
-        return Picture(width, height, out)
+        return Picture(width, height, out, pieces)
+    }
+
+    /** [b]'s rows split where [SUB_LINE_GAP] or more are empty: a distance with a street name under it is two. */
+    private fun subLines(b: Picture): List<Picture> {
+        val rows = runs(BooleanArray(b.height) { y -> (0 until b.width).any { b.ink(it, y) } }, SUB_LINE_GAP)
+        if (rows.size < 2) return listOf(b)
+        return rows.map { r ->
+            val cols = runs(BooleanArray(b.width) { x -> r.any { b.ink(x, it) } }, Int.MAX_VALUE).first()
+            crop(b, cols, r)
+        }
     }
 
     /**
-     * For the HUD: the main (first) line with its parts one above the other, arrow over distance; under it the
-     * second line ("em seguida" and the next arrow, owner 12-15) with its hole closed. Centred.
+     * For the HUD: the main (first) line with its parts one above the other, arrow over distance (and a street
+     * under it, if any); under them the second line ("em seguida" and the next arrow, owner 12-15) with its hole
+     * closed. Each is a [Piece] the HUD sizes on its own: a long one is fitted or left out, never the arrow
+     * (owner 12-18: long street names made everything small).
      */
     fun stacked(p: Picture): Picture {
         val lines = lines(p).filter { it.size >= MIN_LINE }
         val main = lines.firstOrNull() ?: return p
-        val blocks = parts(p, main, PART_GAP).map { crop(p, it, main) }.toMutableList()
+        val blocks = parts(p, main, PART_GAP).mapIndexed { i, cols ->
+            crop(p, cols, main).let { if (i == 0) listOf(it) else subLines(it) }
+        }.flatten().toMutableList()
         val gaps = MutableList(blocks.size - 1) { STACK_GAP }
         lines.getOrNull(1)?.let {
             blocks += closeUp(p, it, PART_GAP, NEXT_HOLE_SHOWN)
