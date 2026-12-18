@@ -226,7 +226,7 @@ object RadarManager {
         val index = RadarRepository.index
         if (!capture) {
             if (diagnosticCaptureActive) resetDiagnostics()
-            handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, index))
+            handle(engine.onFix(fix, br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toDouble() ?: carSpeedKmh, config.engineConfig, index))
             return
         }
 
