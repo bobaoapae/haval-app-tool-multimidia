@@ -971,6 +971,9 @@ fun BasicSettingsTab() {
         var showBottomBarConfig by remember { mutableStateOf(br.com.redesurftank.havalshisuku.ui.navigation.PendingSettingsRequest.consumeBottomBarConfig()) }
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
+        var keyWarningEnabled by remember {
+        mutableStateOf(prefs.getBoolean("key_warning_enabled", false))
+    }
         var enableSpeedAdjustment by remember {
                 mutableStateOf(
                         prefs.getBoolean(SharedPreferencesKeys.ENABLE_SPEED_ADJUSTMENT.key, false)
@@ -2498,6 +2501,19 @@ fun BasicSettingsTab() {
                                                 )
                                         }
                                 }
+                        ),
+
+                        SettingItem(
+                                title = "Ativar alerta de ausência da chave",
+                                group = SettingsGroups.SAFETY,
+                                description = "Alerta quando a chave presencial não é detectada com o carro em movimento",
+                                checked = keyWarningEnabled,
+                                onCheckedChange = {
+                                        keyWarningEnabled = it
+                                        prefs.edit { putBoolean("key_warning_enabled", it) }
+                                },
+                                alwaysShowCustomContent = true,
+                                customContent = { KeyWarningTestButton() }
                         ),
                         SettingItem(
                                 title = "Ligar ventilação do banco do motorista com A/C ligado",

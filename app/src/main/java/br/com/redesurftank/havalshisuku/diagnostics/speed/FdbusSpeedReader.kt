@@ -14,6 +14,16 @@ internal data class FdbusSpeedSample(val receiptNs: Long, val speedRaw: Long, va
 internal class FdbusSpeedReader(private val apk: String) {
     @Volatile var feed = GaugeFeed()
         private set
+    private var warningNs: Long? = null
+    private var clearNs: Long? = null
+
+    @Synchronized fun warning() = Triple(warningNs, clearNs, feed.activityNs)
+
+    private fun resetWarning() {
+        warningNs = null
+        clearNs = null
+    }
+
     private var stopped = false
     private var busy = false
     private var retryMs = 0L
@@ -29,6 +39,7 @@ internal class FdbusSpeedReader(private val apk: String) {
         val child = synchronized(this) {
             stopped = true
             feed = GaugeFeed()
+            resetWarning()
             process
         }
         if (child != null) Thread({ runCatching { child.destroy() } }, "FdbusSpeedStop").start()
@@ -39,7 +50,7 @@ internal class FdbusSpeedReader(private val apk: String) {
         try {
             val binder = IShizukuService.Stub.asInterface(Shizuku.getBinder()) ?: return
             val started = binder.newProcess(arrayOf("sh", "-c", COMMAND, "impulse-fdbus",
-                apk, FdbusSpeedProcess::class.java.name), null, null) ?: return
+                apk, FdbusSpeedProcess::class.java.name, "--key-warning"), null, null) ?: return
             child = started
             synchronized(this) {
                 if (stopped) return
@@ -65,6 +76,7 @@ internal class FdbusSpeedReader(private val apk: String) {
             runCatching { child?.destroy() }
             synchronized(this) {
                 feed = GaugeFeed()
+                resetWarning()
                 process = null
                 busy = false
                 retryMs = SystemClock.elapsedRealtime() + 5_000
@@ -74,8 +86,22 @@ internal class FdbusSpeedReader(private val apk: String) {
 
     private fun accept(parts: List<String>) {
         val type = parts.getOrNull(1)
+        if (type == "KEY_WARNING_UNAVAILABLE") {
+            resetWarning()
+            return
+        }
+        if (type == "KEY_WARNING") {
+            val time = parts.getOrNull(2)?.toLongOrNull() ?: return
+            if (time <= 0L || time > SystemClock.elapsedRealtimeNanos()) return
+            when (parts.getOrNull(3)) {
+                "403" -> warningNs = maxOf(time, warningNs ?: time)
+                "65535" -> clearNs = maxOf(time, clearNs ?: time)
+            }
+            return
+        }
         if (type in setOf("OFFLINE", "WAITING_PAYLOAD", "SUBSCRIBE_FAILED")) {
             feed = GaugeFeed()
+            resetWarning()
             return
         }
         val time = parts.getOrNull(2)?.toLongOrNull() ?: return
@@ -91,6 +117,6 @@ internal class FdbusSpeedReader(private val apk: String) {
     }
 
     private companion object {
-        const val COMMAND = "CLASSPATH=\"\$1\" exec /system/bin/app_process64 /system/bin \"\$2\" 2>/dev/null"
+        const val COMMAND = "CLASSPATH=\"\$1\" exec /system/bin/app_process64 /system/bin \"\$2\" \"\$3\" 2>/dev/null"
     }
 }

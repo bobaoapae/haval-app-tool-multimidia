@@ -23,7 +23,7 @@ public final class FdbusSpeedProcess {
             }, "ImpulseFdbusWatchdog");
             watchdog.setDaemon(true);
             watchdog.start();
-            observe();
+            observe(args.length > 0 && "--key-warning".equals(args[0]));
             exitCode = 0;
         } catch (Throwable ignored) {
             System.out.println("IMPULSE_FDBUS|RUNTIME_UNAVAILABLE");
@@ -36,7 +36,7 @@ public final class FdbusSpeedProcess {
         System.out.println("IMPULSE_FDBUS|STARTUP|" + SystemClock.elapsedRealtimeNanos() + "|" + stage);
     }
 
-    private static void observe() throws Exception {
+    private static void observe(boolean includeWarning) throws Exception {
         ClassLoader loader = new PathClassLoader("/system/app/ClusterService/ClusterService.apk",
                 "/system/lib64", ClassLoader.getSystemClassLoader().getParent());
         startup("CLASS_LOADER_READY");
@@ -48,6 +48,8 @@ public final class FdbusSpeedProcess {
         ArrayList<Object> events = new ArrayList<>();
         Method newEvent = subscriptionType.getMethod("newEvent", int.class);
         events.add(newEvent.invoke(null, 1));
+        ArrayList<Object> warningEvents = new ArrayList<>();
+        if (includeWarning) warningEvents.add(newEvent.invoke(null, 11));
         Object client = clientType.getConstructor(String.class).newInstance("ImpulseSpeedDiagnostics");
         Method subscribe = clientType.getMethod("subscribe", ArrayList.class);
         Method disconnect = clientType.getMethod("disconnect");
@@ -57,13 +59,22 @@ public final class FdbusSpeedProcess {
                     try {
                         switch (method.getName()) {
                             case "onOnline":
+                                receiver.resetWarningSnapshot();
                                 startup("ONLINE_CALLBACK");
                                 System.out.println("IMPULSE_FDBUS|WAITING_PAYLOAD");
                                 if (!Boolean.TRUE.equals(subscribe.invoke(client, events))) {
                                     System.out.println("IMPULSE_FDBUS|SUBSCRIBE_FAILED");
                                 } else {
                                     startup("SUBSCRIBE_RETURNED");
-
+                                    if (includeWarning) {
+                                        try {
+                                            if (!Boolean.TRUE.equals(subscribe.invoke(client, warningEvents))) {
+                                                System.out.println("IMPULSE_FDBUS|KEY_WARNING_UNAVAILABLE");
+                                            }
+                                        } catch (Exception ignored) {
+                                            System.out.println("IMPULSE_FDBUS|KEY_WARNING_UNAVAILABLE");
+                                        }
+                                    }
                                 }
                                 return null;
                             case "onOffline":
@@ -108,7 +119,14 @@ public final class FdbusSpeedProcess {
         private long lastMissingNs;
         private int skippedSamples;
         private int skippedMissing;
+        private boolean warningSnapshot = true;
+
+        synchronized void resetWarningSnapshot() {
+            warningSnapshot = true;
+        }
+
         synchronized void offline() {
+            resetWarningSnapshot();
             lastPublishedNs = 0;
             lastMissingNs = 0;
             skippedSamples = 0;
@@ -126,8 +144,21 @@ public final class FdbusSpeedProcess {
                 messageType = type;
             }
             int event = (Integer) code.invoke(message);
-            if (event != 1) return;
+            if (event != 1 && event != 11) return;
             byte[] payload = (byte[]) byteArray.invoke(message);
+            if (event == 11) {
+                long warningId = decodeWarningId(payload);
+                if (warningId < 0) return;
+                if (warningSnapshot) {
+                    // The OEM runtime does not label the cached subscription frame.
+                    warningSnapshot = false;
+                } else if (warningId == 403) {
+                    System.out.println("IMPULSE_FDBUS|KEY_WARNING|" + now + "|403");
+                } else if (warningId == 65535) {
+                    System.out.println("IMPULSE_FDBUS|KEY_WARNING|" + now + "|65535");
+                }
+                return;
+            }
             long[] fields = decodeGauge(payload);
             if (fields == null) return;
             if (fields[0] < 0) {
@@ -157,6 +188,12 @@ public final class FdbusSpeedProcess {
     /** Reads only protobuf fields 1 and 2. Absent values are distinct from explicit zero. */
     static long[] decodeGauge(byte[] data) {
         return decodeLeadingUInt32Fields(data, 2);
+    }
+
+    /** NotifyWarningInfoMsg uses field 1 for the original WarningId. */
+    static long decodeWarningId(byte[] data) {
+        long[] fields = decodeLeadingUInt32Fields(data, 1);
+        return fields == null ? -1 : fields[0];
     }
 
     private static long[] decodeLeadingUInt32Fields(byte[] data, int count) {

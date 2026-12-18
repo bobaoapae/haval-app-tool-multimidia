@@ -2708,6 +2708,15 @@ public class ServiceManager {
         return rawVehicleSpeedSample;
     }
 
+    public Boolean peekKeyWarningReady() {
+        String state = peekCachedData(CarConstants.CAR_BASIC_DRIVING_READY_STATE.getValue());
+        if (state == null || state.trim().isEmpty()) return null;
+        String ready = state.trim();
+        if ("1".equals(ready)) return Boolean.TRUE;
+        if ("0".equals(ready) || "-1".equals(ready)) return Boolean.FALSE;
+        return null;
+    }
+
     public void OnDataChanged(String key, String value) {
         if (CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue().equals(key)) {
             VehicleSpeedSample sample = null;
