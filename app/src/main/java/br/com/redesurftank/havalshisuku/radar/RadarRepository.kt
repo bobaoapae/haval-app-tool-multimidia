@@ -26,21 +26,25 @@ object RadarRepository {
         val roadsUpdated: String = ""
     )
 
-    /** The sources as last loaded, for the monthly roads refresh (which needs every camera). */
-    @Volatile
-    var osmCameras: List<RadarCamera> = emptyList()
-        private set
-    @Volatile
-    var anttCameras: List<RadarCamera> = emptyList()
-        private set
+    private data class Loaded(
+        val osm: List<RadarCamera>,
+        val antt: List<RadarCamera>,
+        val index: RadarIndex,
+        val status: Status
+    )
 
-    @Volatile
-    var index: RadarIndex? = null
-        private set
+    @Volatile private var loaded: Loaded? = null
 
-    @Volatile
-    var status: Status? = null
-        private set
+    /** Sources for the monthly roads refresh, which needs every camera. */
+    val osmCameras: List<RadarCamera> get() = loaded?.osm.orEmpty()
+    val anttCameras: List<RadarCamera> get() = loaded?.antt.orEmpty()
+    val index: RadarIndex? get() = loaded?.index
+    val status: Status? get() = loaded?.status
+
+    @Synchronized
+    fun loadIfNeeded(context: Context) {
+        if (loaded == null) load(context)
+    }
 
     fun fileFor(context: Context, source: RadarCamera.Source): File =
         File(File(context.filesDir, DIR), "${source.name.lowercase()}.csv.gz")
@@ -52,16 +56,17 @@ object RadarRepository {
     private const val ROADS_ASSET = "$DIR/roads.csv.gzip"
 
     /** Reads both sources and swaps the index in. Blocking; call off the main thread. */
+    @Synchronized
     fun load(context: Context) {
         val osm = read(context, RadarCamera.Source.OSM)
         val antt = read(context, RadarCamera.Source.ANTT)
-        osmCameras = osm?.first?.cameras.orEmpty()
-        anttCameras = antt?.first?.cameras.orEmpty()
-        val merged = RadarSources.merge(osmCameras, anttCameras)
+        check(osm != null || antt != null) { "No radar database is readable" }
+        val loadedOsm = osm?.first?.cameras.orEmpty()
+        val loadedAntt = antt?.first?.cameras.orEmpty()
+        val merged = RadarSources.merge(loadedOsm, loadedAntt)
         val roads = readRoads(context)
         val tied = RadarRoads.tie(merged, roads?.snippets.orEmpty())
-        index = RadarIndex(merged, tied)
-        status = Status(
+        val nextStatus = Status(
             total = merged.size,
             osm = osm?.first?.cameras?.size ?: 0,
             antt = antt?.first?.cameras?.size ?: 0,
@@ -71,6 +76,7 @@ object RadarRepository {
             withRoad = tied.count { it != null },
             roadsUpdated = roads?.updated.orEmpty()
         )
+        loaded = Loaded(loadedOsm, loadedAntt, RadarIndex(merged, tied), nextStatus)
         Log.w(TAG, "loaded ${merged.size} cameras (osm=${status?.osm} antt=${status?.antt} apk=${status?.fromApk} road=${status?.withRoad} roads=${roads?.snippets?.size})")
         // Logcat rolls over within minutes on the car: keep a durable trace of what loaded.
         br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger.log(

@@ -28,5 +28,7 @@ data class ThemeMetadata(
     /** Absolute path when theme is installed locally; empty for remote-only listings. */
     val backgroundAbsolutePath: String = "",
     /** Native mask overlay configurations for Display 3 (fuel, battery, speed, info) */
-    val nativeMasks: NativeMaskConfig? = null
+    val nativeMasks: NativeMaskConfig? = null,
+    /** Optional `<TurnByTurn>`: who draws the turn-by-turn card. Null = the theme (as always). */
+    val turnByTurn: ThemeTurnByTurn? = null
 )

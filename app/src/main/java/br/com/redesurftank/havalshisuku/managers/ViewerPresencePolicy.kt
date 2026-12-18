@@ -46,6 +46,13 @@ object ViewerPresencePolicy {
     const val API_CLIMATE_HANDOFF = 2
 
     /**
+     * The viewer is a client of [br.com.redesurftank.havalshisuku.streams.ImpulseHubService]: it
+     * subscribes to the camera and AA map streams and routes its root actions (reboot, Bluetooth
+     * share, surround view) through Impulse instead of holding Shizuku itself.
+     */
+    const val API_STREAMS = 3
+
+    /**
      * Manifest meta-data comes back as whatever type the value was written as: `android:value="1"`
      * parses as Int, `android:value="1"` on a string resource as String. Anything unreadable is
      * [API_NONE] rather than an exception — a malformed declaration must not take the settings

@@ -36,7 +36,8 @@ export function createMask() {
         const appInDash = get('appInDash');
         const carPlayInDash = get('carPlayInDash') === true ||
             get('projectionMirrorInDash') === true ||
-            get('aaClusterInDash') === true;
+            get('aaClusterInDash') === true ||
+            get('carPlayClusterInDash') === true;
         const cardId = get('cardId');
         const isCard0 = cardId == 0 || cardId === '0';
 
@@ -62,6 +63,7 @@ export function createMask() {
     const unsub5 = subscribe('carPlayInDash', updateVisibility);
     const unsub6 = subscribe('projectionMirrorInDash', updateVisibility);
     const unsub7 = subscribe('aaClusterInDash', updateVisibility);
+    const unsubCarPlayMap = subscribe('carPlayClusterInDash', updateVisibility);
     updateVisibility();
 
     return {
@@ -75,6 +77,7 @@ export function createMask() {
             unsub5();
             unsub6();
             unsub7();
+            unsubCarPlayMap();
         }
     };
 }

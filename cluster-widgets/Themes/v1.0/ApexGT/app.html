@@ -2530,6 +2530,56 @@ const TBT_TURN_SVGS = {
     FORK: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9.78 11.16l-1.42 1.42a7.3 7.3 0 0 1-1.79-2.94l1.94-.49c.32.89.77 1.5 1.27 2.01M11 6L7 2L3 6h3.02c.02.81.08 1.54.19 2.17l1.94-.49C8.08 7.2 8.03 6.63 8.02 6zm10 0l-4-4l-4 4h2.99c-.1 3.68-1.28 4.75-2.54 5.88c-.5.44-1.01.92-1.45 1.55c-.34-.49-.73-.88-1.13-1.24L9.46 13.6c.93.85 1.54 1.54 1.54 3.4v5h2v-5c0-2.02.71-2.66 1.79-3.63c1.38-1.24 3.08-2.78 3.2-7.37z"/></svg>'
 };
 
+/**
+ * Plain turns of a given sharpness, drawn at the same angle as the HUD arrow
+ * (HudArArrow.angleFor) so the cluster card, the HUD and the phone map agree.
+ * Degrees from straight ahead, positive to the right. 90° turns keep the
+ * TURN_LEFT / TURN_RIGHT artwork above.
+ */
+const TBT_TURN_ANGLES = {
+    SLIGHT_RIGHT: 45,
+    SLIGHT_LEFT: -45,
+    SHARP_RIGHT: 135,
+    SHARP_LEFT: -135,
+    KEEP_RIGHT: 25,
+    KEEP_LEFT: -25,
+    OFF_RAMP_RIGHT: 35,
+    OFF_RAMP_LEFT: -35
+};
+
+/**
+ * A turn arrow bent at [angle] degrees, built like the TURN_* artwork: one thick
+ * rounded shaft (stem, then the turn) and a filled head, so the set reads as one
+ * family. Sharp turns (> 90°) run out sideways first and hook back down, so the
+ * head clears the stem.
+ */
+function angledTurnSvg(angle) {
+    const a = Math.max(-170, Math.min(170, Number(angle) || 0));
+    const side = Math.sign(a) || 1;
+    const sharp = Math.abs(a) > 90;
+    const rad = (a * Math.PI) / 180;
+    const dx = Math.sin(rad);
+    const dy = -Math.cos(rad);
+    const r = (v) => Math.round(v * 100) / 100;
+    // Stem bottom, bend, and (sharp only) the sideways run before the hook.
+    const points = sharp
+        ? [[12 - side * 5, 20], [12 - side * 5, 7], [12 + side * 1, 7]]
+        : [[12, 20], [12, 12.5]];
+    const [bx, by] = points[points.length - 1];
+    const run = sharp ? 4.2 : 5.2;
+    const ex = bx + run * dx;
+    const ey = by + run * dy;
+    points.push([ex, ey]);
+    // Head: 6 long, 10.4 wide (half 5.2), like TURN_* heads.
+    const tip = [ex + 6 * dx, ey + 6 * dy];
+    const left = [ex - 5.2 * dy, ey + 5.2 * dx];
+    const right = [ex + 5.2 * dy, ey - 5.2 * dx];
+    const line = points.map(([x, y]) => `${r(x)},${r(y)}`).join(' ');
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">' +
+        `<polyline points="${line}" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round"/>` +
+        `<path d="M${r(tip[0])},${r(tip[1])}L${r(left[0])},${r(left[1])}L${r(right[0])},${r(right[1])}Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+}
+
 const TBT_TURN_GLYPHS = {
     TURN_RIGHT: '↱',
     TURN_LEFT: '↰',
@@ -2661,13 +2711,13 @@ function formatArrivalClock(remainingS, now = new Date(), etaClock) {
  * missed the table and fell through to the generic arrow — a NAME_CHANGE, which
  * should read as "carry straight on", drew a plain chevron.
  *
- * Dedicated artwork for the slight / sharp / ramp variants is still worth doing;
- * until then they resolve to the nearest shape that exists.
+ * Slight / sharp / keep / off-ramp turns draw at the HUD's angle (TBT_TURN_ANGLES);
+ * the rest resolve to the nearest shape that exists.
  */
 function resolveTurnIcon(turn) {
     const token = String(turn || '').toUpperCase();
     if (!token) return '';
-    if (TBT_TURN_SVGS[token] || TBT_TURN_GLYPHS[token]) return token;
+    if (TBT_TURN_SVGS[token] || TBT_TURN_GLYPHS[token] || TBT_TURN_ANGLES[token] != null) return token;
     // Carrying on along the same road, or departing, reads as straight ahead.
     if (token === 'NAME_CHANGE' || token === 'DEPART') return 'STRAIGHT';
     if (token.startsWith('U_TURN')) return 'U_TURN';
@@ -2834,7 +2884,8 @@ function createTbtCard() {
         const dynamic = turn === 'ROUNDABOUT'
             ? roundaboutSvg(exitAngle, clockwise === true, readExitNumber(exitNumber))
             : '';
-        const svg = dynamic || TBT_TURN_SVGS[turn];
+        const svg = dynamic || TBT_TURN_SVGS[turn] ||
+            (TBT_TURN_ANGLES[turn] != null ? angledTurnSvg(TBT_TURN_ANGLES[turn]) : '');
         if (svg) {
             glyph.classList.add('is-svg');
             glyph.innerHTML = svg;
@@ -2901,11 +2952,19 @@ function createTbtCard() {
         const active = d.active === true || d.active === 'true';
         strip.style.display = active ? 'flex' : 'none';
         if (!active) return;
-        applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
-        street.textContent = d.street || '';
-        applyLanes(readLanes(d));
         const distanceM = d.distance_m;
         const hasDistanceM = distanceM != null && distanceM !== '' && Number.isFinite(Number(distanceM));
+        // Text-only guidance (CarPlay today: street + distance, no confirmed maneuver) must not
+        // show an invented arrow; same rule as the host HUD's text style.
+        const textOnly = !String(d.turn || '').trim() && (d.turn_id == null || d.turn_id === '') && !hasDistanceM;
+        // Hide only the glyph: the turn distance shares this column, and hiding the whole
+        // column dropped CarPlay's "150 m" from the card (car 11-27: street only).
+        maneuver.style.display = '';
+        glyph.style.display = textOnly ? 'none' : '';
+        maneuver.classList.toggle('is-text-only', textOnly);
+        if (!textOnly) applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
+        street.textContent = d.street || '';
+        applyLanes(readLanes(d));
         turnDistance.textContent = d.distance ||
             (hasDistanceM ? `${Math.round(Number(distanceM))} m` : '');
         // A missing figure hides its whole column, caption included, but keeps
@@ -2997,7 +3056,26 @@ function parseNavigationDirections(raw) {
         return { active: false };
     }
 }
-window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjustedSpeed: getAdjustedSpeed, applyClusterVisibility: applyClusterVisibility, createTbtCard: createTbtCard, parseNavigationDirections: parseNavigationDirections, parseRadarAlert: parseRadarAlert };
+// ---- source/v1.0/shared/tbt/tbtOwner.js ----
+/**
+ * Who draws the turn-by-turn card on this page (docs/architecture/tbt-host-card.md).
+ *
+ * A theme that declares <TurnByTurn owner="host"/> in theme.xml asks the host
+ * through window.Android.getTurnByTurnHost() (bridge 1.0.3). True when Impulse
+ * draws the card (`host`) or wants none (`none`): the theme then mounts no card
+ * of its own. Older hosts, the browser preview and any failure answer false,
+ * and the theme keeps its own card exactly as before.
+ */
+function hostOwnsTurnByTurn(android) {
+    if (!android || typeof android.getTurnByTurnHost !== 'function') return false;
+    try {
+        const state = JSON.parse(android.getTurnByTurnHost());
+        return !!state && (state.owner === 'host' || state.owner === 'none');
+    } catch (e) {
+        return false;
+    }
+}
+window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjustedSpeed: getAdjustedSpeed, applyClusterVisibility: applyClusterVisibility, createTbtCard: createTbtCard, parseNavigationDirections: parseNavigationDirections, parseRadarAlert: parseRadarAlert, hostOwnsTurnByTurn: hostOwnsTurnByTurn };
 })();
 
 </script>
@@ -3202,13 +3280,16 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     // Cartão de turn-by-turn do Android Auto: o mesmo de Default e Minimalist (shared/tbt, via
     // window.ApexShared), só posicionado pelo apex-tbt.css. Sem rota o cartão some sozinho; um
     // alerta de radar aparece mesmo sem rota, como nos outros temas.
+    // Quando o Impulse desenha o próprio cartão (theme.xml <TurnByTurn owner="host"/>, bridge
+    // 1.0.3), o tema não monta nenhum e nem assina as chaves.
     var DIRECTIONS_KEY = "app.navigation.directions";
     var RADAR_KEY = "app.navigation.radar";
 
     function create(options) {
         var shared = window.ApexShared;
         var disposed = false;
-        if (!shared || typeof shared.createTbtCard !== "function") {
+        if (!shared || typeof shared.createTbtCard !== "function" ||
+            (typeof shared.hostOwnsTurnByTurn === "function" && shared.hostOwnsTurnByTurn(window.Android))) {
             return { keys: [], update: function () {}, cleanup: function () {} };
         }
         var card = shared.createTbtCard();
@@ -3244,7 +3325,6 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     var root = document.getElementById("apex-gt");
     if (!root) return;
 
-    var FUEL_TANK_LITERS = 55;
     var display = window.ApexDisplay ? window.ApexDisplay.create({ root: root }) : null;
     var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display }) : null;
     var speedCalibration = window.ApexSpeed ? window.ApexSpeed.create() : null;
@@ -3259,15 +3339,18 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     // responde com aaClusterInDash quando a Surface do mapa está anexada.
     var AA_SESSION_KEY = "app.androidauto.session";
     var lastAaSession = null;
+    // O mesmo pedido para o CarPlay; o host responde com carPlayClusterInDash.
+    var CARPLAY_SESSION_KEY = "app.carplay.session";
+    var lastCarPlaySession = null;
     var receivedKeys = Object.create(null);
     var canonicalFields = Object.create(null);
     var lastGaugeReading = null;
     var state = {
         speed: null, rpm: null, odometer: null, gear: null,
         driveMode: null, propulsionMode: null, insideTemp: null, outsideTemp: null,
-        tempUnit: null, fuel: null, battery: null, fuelRange: null, batteryRange: null,
+        tempUnit: null, fuel: null, fuelTank: 60, battery: null, fuelRange: null, batteryRange: null,
         trip: null, consumption: null, voltage: null, current: null,
-        carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, projectionPreparingD3: false
+        carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, carPlayClusterInDash: false, projectionPreparingD3: false
     };
     var keys = {
         "car.basic.vehicle_speed": "speed",
@@ -3292,6 +3375,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         "carPlayInDash": "carPlayInDash",
         "projectionMirrorInDash": "projectionMirrorInDash",
         "aaClusterInDash": "aaClusterInDash",
+        "carPlayClusterInDash": "carPlayClusterInDash",
         "projectionPreparingD3": "projectionPreparingD3"
     };
     // Legacy aliases are only a fallback before the field's canonical reading.
@@ -3301,7 +3385,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     var aliases = {
         carSpeed: "speed", engineRPM: "rpm", odometer: "odometer", gearState: "gear",
         drivingMode: "driveMode", evMode: "propulsionMode", inside_temp: "insideTemp",
-        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel",
+        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel", fuelTankLiters: "fuelTank",
         batteryPercent: "battery", fuelRange: "fuelRange", batteryRange: "batteryRange"
     };
     var gearLabels = { "0": "N", "1": "N", "2": "D", "3": "P", "4": "R" };
@@ -3389,7 +3473,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         text("engine-rpm", format(state.rpm));
         if (elements["rpm-readout"]) elements["rpm-readout"].hidden = state.rpm === null || state.rpm <= 0;
         text("fuel-percent", state.fuel === null ? "--" : format(state.fuel) + "%");
-        text("fuel-liters", format(state.fuel === null ? null : state.fuel * FUEL_TANK_LITERS / 100, 1));
+        text("fuel-liters", format(state.fuel === null ? null : state.fuel * state.fuelTank / 100, 1));
         text("fuel-range", format(state.fuelRange));
         fill("fuel-fill", state.fuel);
         text("battery-percent", state.battery === null ? "--" : format(state.battery) + "%");
@@ -3401,7 +3485,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         text("consumption-unit", state.consumption === 0 ? "L/100 km" : "km/L");
         text("total-range", format(Number.isFinite(totalRange) ? totalRange : null));
         root.classList.toggle("is-regenerating", power !== null && power < 0);
-        root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash);
+        root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash || state.carPlayClusterInDash);
         root.classList.toggle("projection-preparing", state.projectionPreparingD3);
         if (!lastGaugeReading || lastGaugeReading.speed !== shownSpeed || lastGaugeReading.power !== power) {
             lastGaugeReading = { speed: shownSpeed, power: power };
@@ -3424,6 +3508,11 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         if (key === AA_SESSION_KEY) {
             receivedKeys[key] = true;
             requestAaClusterMap(value);
+            return;
+        }
+        if (key === CARPLAY_SESSION_KEY) {
+            receivedKeys[key] = true;
+            requestCarPlayClusterMap(value);
             return;
         }
         if (display) display.update(key, value, allowAliases);
@@ -3450,7 +3539,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
             receivedKeys[key] = true;
             canonicalFields[field] = true;
         } else if (canonicalFields[field]) return;
-        if (field === "carPlayInDash" || field === "projectionMirrorInDash" || field === "aaClusterInDash" || field === "projectionPreparingD3") value = booleanValue(value);
+        if (field === "carPlayInDash" || field === "projectionMirrorInDash" || field === "aaClusterInDash" || field === "carPlayClusterInDash" || field === "projectionPreparingD3") value = booleanValue(value);
         else if (field === "gear") value = enumValue(value, gearLabels);
         else if (field === "driveMode") value = enumValue(value, driveLabels);
         else if (field === "propulsionMode") {
@@ -3466,6 +3555,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
             if ((field === "insideTemp" || field === "outsideTemp") && (value === -1 || value === 255)) value = null;
             if (field !== "insideTemp" && field !== "outsideTemp" && field !== "current" && value !== null && value < 0) value = null;
             if ((field === "fuel" || field === "battery") && value !== null && value > 100) value = null;
+            if (field === "fuelTank" && !(value > 0)) return;
         }
         if (state[field] === value) return;
         state[field] = value;
@@ -3481,6 +3571,15 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         }
     }
 
+    function requestCarPlayClusterMap(value) {
+        var session = String(value == null ? "" : value).trim().toLowerCase();
+        if (session === lastCarPlaySession) return;
+        lastCarPlaySession = session;
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === "function") {
+            try { window.Android.setCarPlayClusterMapEnabled(session === "active"); } catch (error) {}
+        }
+    }
+
     function subscribe() {
         var bridge = window.Android;
         if (!bridge || typeof bridge.subscribe !== "function") return;
@@ -3491,7 +3590,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         if (!Array.isArray(available)) return;
         var preferenceKeys = (display ? display.keys : [])
             .concat(speedCalibration ? speedCalibration.preferenceKeys : [], projection ? projection.preferenceKeys : []);
-        var requestedKeys = Object.keys(keys).concat([AA_SESSION_KEY], tbt ? tbt.keys : [], menus ? menus.keys : [], preferenceKeys);
+        var requestedKeys = Object.keys(keys).concat([AA_SESSION_KEY, CARPLAY_SESSION_KEY], tbt ? tbt.keys : [], menus ? menus.keys : [], preferenceKeys);
         subscribedKeys = requestedKeys.filter(function (key, index) {
             return requestedKeys.indexOf(key) === index && (available.indexOf(key) !== -1 || preferenceKeys.indexOf(key) !== -1);
         });

@@ -52,6 +52,63 @@ object OsmRoads {
         return (y0..y1).flatMap { y -> (x0..x1).map { x -> Tile(x, y) } }
     }
 
+    /** The point ([sideM] to the right, [aheadM] ahead) of a car at [lat], [lon] heading [headingDeg] (0 = north). */
+    private fun carPoint(lat: Double, lon: Double, headingDeg: Double, sideM: Double, aheadM: Double): Pair<Double, Double> {
+        val b = Math.toRadians(headingDeg)
+        val east = sideM * cos(b) + aheadM * sin(b)
+        val north = -sideM * sin(b) + aheadM * cos(b)
+        return lat + north / M_PER_DEG_LAT to lon + east / (M_PER_DEG_LON_EQ * cos(lat * PI / 180))
+    }
+
+    /**
+     * The tiles the drawn window covers: [behindM] behind the car to [aheadM] ahead, [sideM] each
+     * side, turned to [headingDeg]. The map view is whole when these are loaded (owner,
+     * 2026-12-06: it asked for every tile within 900 m all round, behind and to the sides too,
+     * and dropped the whole map for a tile that never showed: 34 drops on one road trip).
+     * Sampled every 200 m along and across, finer than a tile, so none that is touched is missed.
+     */
+    fun windowTiles(lat: Double, lon: Double, headingDeg: Double, aheadM: Double, sideM: Double, behindM: Double): List<Tile> {
+        val out = LinkedHashSet<Tile>()
+        var z = -behindM
+        while (true) {
+            for (x in listOf(-sideM, 0.0, sideM)) {
+                val (la, lo) = carPoint(lat, lon, headingDeg, x, z)
+                out += tileOf(la, lo)
+            }
+            if (z >= aheadM) break
+            z = minOf(z + WINDOW_STEP_M, aheadM)
+        }
+        return out.toList()
+    }
+    private const val WINDOW_STEP_M = 200.0
+
+    /**
+     * The tiles of a corridor [fromM]..[toM] ahead, [halfWidthM] wide each side of the heading
+     * line, nearest first: what to have on disk before the car gets there.
+     */
+    fun corridorTiles(lat: Double, lon: Double, headingDeg: Double, fromM: Double, toM: Double, halfWidthM: Double): List<Tile> {
+        val out = LinkedHashSet<Tile>()
+        var z = fromM
+        while (true) {
+            val (la, lo) = carPoint(lat, lon, headingDeg, 0.0, z)
+            out += tilesAround(la, lo, halfWidthM)
+            if (z >= toM) break
+            z = minOf(z + CORRIDOR_STEP_M, toM)
+        }
+        return out.toList()
+    }
+    private const val CORRIDOR_STEP_M = 300.0
+
+    /**
+     * How far ahead to have tiles for, at [speedMps]: [AHEAD_SECONDS] of road, never less than
+     * [AHEAD_MIN_M]. Overpass answered in ~40 s (median) and failed half the time on the
+     * 2026-12-05 road trip, so at 110 km/h the 2 km it asked for (65 s) was gone before one retry.
+     */
+    fun aheadReachM(speedMps: Float): Double = (speedMps * AHEAD_SECONDS).toDouble().coerceIn(AHEAD_MIN_M, AHEAD_MAX_M)
+    const val AHEAD_SECONDS = 150f
+    const val AHEAD_MIN_M = 2_500.0
+    const val AHEAD_MAX_M = 6_000.0
+
     /** Overpass QL for the drivable roads of [tile], with their geometry inline. */
     fun query(tile: Tile): String = query(tile.south, tile.west, tile.north, tile.east)
 

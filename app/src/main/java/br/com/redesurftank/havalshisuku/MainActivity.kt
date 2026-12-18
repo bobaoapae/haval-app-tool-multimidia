@@ -18,9 +18,15 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Título da aba em que o app deve abrir. Usado pelo chip de atualização do dashboard. */
         const val EXTRA_SCREEN = "br.com.redesurftank.havalshisuku.EXTRA_SCREEN"
+
+        /** Open the bottom bar configuration popup too (sent by the bar's override popup). */
+        const val EXTRA_OPEN_BOTTOM_BAR_CONFIG = "br.com.redesurftank.havalshisuku.EXTRA_OPEN_BOTTOM_BAR_CONFIG"
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_BOTTOM_BAR_CONFIG, false) == true) {
+            br.com.redesurftank.havalshisuku.ui.navigation.PendingSettingsRequest.requestBottomBarConfig()
+        }
         enableEdgeToEdge()
         setContent {
             HavalShisukuTheme {

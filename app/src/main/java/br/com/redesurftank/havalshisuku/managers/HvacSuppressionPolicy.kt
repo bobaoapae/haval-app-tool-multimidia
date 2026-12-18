@@ -28,7 +28,8 @@ object HvacSuppressionPolicy {
      * The single decision, used by every caller — taking a lease, dropping one, Impulse starting,
      * and BOOT_COMPLETED.
      *
-     * @param leaseHeld someone (today: a bound viewer) wants the OEM popup suppressed right now.
+     * @param leaseHeld someone (a bound viewer, or the user's "hide the A/C screen" option) wants
+     * the OEM popup suppressed right now.
      * @param markerSet the persisted "we disabled it and have not put it back" flag. It is written
      * BEFORE the disable and cleared AFTER the enable, so a process killed mid-way is recovered as
      * "still disabled", which is the safe direction: the reconcile then enables.
@@ -43,7 +44,9 @@ object HvacSuppressionPolicy {
      * Whether a lease is held, given the holders currently registered. Kept here rather than
      * inlined so "no holders means release" is covered by a test — this is the line that decides
      * whether a car gets its A/C screen back.
+     *
+     * No separate opt-in since 2026-11-27 (owner): a holder IS the opt-in. The viewer only asks
+     * when it declares the hand-off, and the user's option registers its own holder.
      */
-    fun leaseHeld(holders: Set<String>, featureEnabled: Boolean): Boolean =
-        featureEnabled && holders.isNotEmpty()
+    fun leaseHeld(holders: Set<String>): Boolean = holders.isNotEmpty()
 }

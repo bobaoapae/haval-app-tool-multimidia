@@ -41,6 +41,7 @@ import br.com.redesurftank.havalshisuku.R
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoPatchManager
 import br.com.redesurftank.havalshisuku.managers.StartupAppManager
 import br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+import br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager
 import br.com.redesurftank.havalshisuku.managers.CarPlayPatchManager
 import br.com.redesurftank.havalshisuku.models.AppInfo
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
@@ -141,6 +142,9 @@ fun InstallAppsTab() {
         mutableStateOf(
                 prefs.getBoolean(SharedPreferencesKeys.CARPLAY_PATCH_AUTO_MOUNT.key, false)
         )
+    }
+    var carPlayClusterMap by remember {
+        mutableStateOf(br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.isMapEnabled())
     }
 
     LaunchedEffect(Unit) {
@@ -652,20 +656,41 @@ fun InstallAppsTab() {
                     extra =
                             if (isCarPlayPatchInstalled) {
                                 {
-                                    AutoMountRow(
-                                            checked = carPlayPatchAutoMount,
-                                            onCheckedChange = {
-                                                carPlayPatchAutoMount = it
-                                                prefs.edit()
-                                                        .putBoolean(
-                                                                SharedPreferencesKeys
-                                                                        .CARPLAY_PATCH_AUTO_MOUNT
-                                                                        .key,
-                                                                it
-                                                        )
-                                                        .apply()
-                                            }
-                                    )
+                                    // Same layout as the Android Auto card: one row of switches.
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AutoMountRow(
+                                                checked = carPlayPatchAutoMount,
+                                                onCheckedChange = {
+                                                    carPlayPatchAutoMount = it
+                                                    prefs.edit()
+                                                            .putBoolean(
+                                                                    SharedPreferencesKeys
+                                                                            .CARPLAY_PATCH_AUTO_MOUNT
+                                                                            .key,
+                                                                    it
+                                                            )
+                                                            .apply()
+                                                }
+                                        )
+                                        // CarPlay map on display 3, like Android Auto's "Mapa no
+                                        // cluster": arms the CarPlay bridge at boot, so turning it
+                                        // on mid-drive takes effect at the next car start.
+                                        AutoMountRow(
+                                                checked = carPlayClusterMap,
+                                                label = "Mapa no cluster",
+                                                onCheckedChange = { enabled ->
+                                                    carPlayClusterMap = enabled
+                                                    scope.launch(Dispatchers.IO) {
+                                                        br.com.redesurftank.havalshisuku.navigation
+                                                                .CarPlayClusterController.setMapEnabled(enabled)
+                                                        // The old bridge goes off with the map, never on again from here.
+                                                        if (!enabled) CarPlayBridgeBootstrapManager.setAutomaticEnabled(context, false)
+                                                        br.com.redesurftank.havalshisuku.managers
+                                                                .CarPlayClusterHelperManager.settingChanged()
+                                                    }
+                                                }
+                                        )
+                                    }
                                 }
                             } else null
             ) {

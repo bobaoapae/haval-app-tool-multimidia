@@ -48,6 +48,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,6 +58,8 @@ import br.com.redesurftank.App;
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger;
 import br.com.redesurftank.havalshisuku.listeners.IDataChanged;
 import br.com.redesurftank.havalshisuku.listeners.IServiceManagerEvent;
+import br.com.redesurftank.havalshisuku.projectors.CarWarningCard;
+import br.com.redesurftank.havalshisuku.models.CameraView;
 import br.com.redesurftank.havalshisuku.models.CarConstants;
 import br.com.redesurftank.havalshisuku.models.CarInfo;
 import br.com.redesurftank.havalshisuku.models.ClusterKey;
@@ -425,6 +428,35 @@ public class ServiceManager {
     private static final long CLUSTER_INPUT_DEDUP_WINDOW_MS = 220L;
     private int lastHandledClusterInputKeyCode = -1;
     private long lastHandledClusterInputAtMs = 0L;
+    // BACK presses (wall clock) kept until the cluster projector has read the car's warnings;
+    // null once claimed. See ClusterWarningPolicy.bootPressDismissals.
+    private final Object earlyBackPressLock = new Object();
+    private java.util.ArrayList<Long> earlyBackPresses = new java.util.ArrayList<>();
+    private static final int EARLY_BACK_PRESS_MAX = 10;
+    private static final long EARLY_BACK_PRESS_WINDOW_UPTIME_MS = 3 * 60_000L;
+
+    /** True when [pressedAtMs] was kept for the projector to apply later. */
+    private boolean recordEarlyBackPress(long pressedAtMs) {
+        synchronized (earlyBackPressLock) {
+            if (earlyBackPresses == null) return false;
+            if (SystemClock.elapsedRealtime() > EARLY_BACK_PRESS_WINDOW_UPTIME_MS) return false;
+            if (earlyBackPresses.size() >= EARLY_BACK_PRESS_MAX) earlyBackPresses.remove(0);
+            earlyBackPresses.add(pressedAtMs);
+            return true;
+        }
+    }
+
+    /**
+     * Hands over the BACK presses made before the warnings were known, once per process; from
+     * then on presses only travel as DISMISS_WARNING. Null when already claimed.
+     */
+    public java.util.List<Long> claimEarlyBackPresses() {
+        synchronized (earlyBackPressLock) {
+            java.util.List<Long> presses = earlyBackPresses;
+            earlyBackPresses = null;
+            return presses;
+        }
+    }
     // Cluster callback liveness. The car's ClusterService keeps callbacks registered by
     // previous instances of this process; when it hits a dead one it throws
     // DeadObjectException while dispatching (seen in its own logs), after which card
@@ -479,8 +511,15 @@ public class ServiceManager {
     private int lastClimateCommandButton = -1;
     private long lastClimateCommandAtMs = 0L;
     private final Map<String, String> previousAcState = new HashMap<>();
-    private boolean isMaxAcActive = false;
+    private volatile boolean isMaxAcActive = false;
+    // Marks writes made by Max A/C itself, so updateData can tell them from the person's.
+    private final ThreadLocal<Boolean> maxAcWriting = new ThreadLocal<>();
+    private final Map<String, String> maxAcCommanded = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile long maxAcLastWriteMs = 0L;
     private Runnable maxAcTimeoutRunnable;
+    // Leitura ao vivo do driving_ready após o init (ver scheduleMaxAcStartupCheck). Uma vez por processo.
+    private static final long MAX_AC_READY_CHECK_DELAY_MS = 20000L;
+    private boolean maxAcStartupCheckScheduled = false;
 
     /**
      * Dispatch a ServiceManager event without holding the caller's thread.
@@ -535,6 +574,7 @@ public class ServiceManager {
                 // Already gone on the car side; re-registering below is what matters.
             }
             try {
+                CarWarningCard.onRegistered(SystemClock.uptimeMillis());
                 service.registerCallback(callback);
                 Log.w(TAG, "Re-registered cluster callback after stale reporting (staleMs=" + staleMs + ")");
                 logPersistentClusterEvent(
@@ -579,6 +619,28 @@ public class ServiceManager {
         } catch (Exception e) {
             Log.e(TAG, "Failed to unregister cluster callback on shutdown", e);
         }
+    }
+
+    /**
+     * Durable marker for the moment steering keys start reaching Impulse; presses before it are
+     * only visible in the boot prestart trace (discovery, see PLAN-BOOT-BACK-AND-SHIZUKU-2026-12-02).
+     */
+    private void onInputListenerRegistered(String mode) {
+        logPersistentClusterEvent(
+                "input_listener_registered",
+                persistentEventDetails(
+                        "mode", mode,
+                        "uptimeMs", SystemClock.elapsedRealtime()
+                )
+        );
+        br.com.redesurftank.havalshisuku.diagnostics.BootPrestartTrace.captureOnceAsync("input_listener_registered");
+    }
+
+    /** [change] null: nothing changed. Cluster binder threads; the projector reads CarWarningCard itself. */
+    private void onCarWarningCardChanged(Map<String, ?> change) {
+        if (change == null) return;
+        logPersistentClusterEvent("cluster_car_warning_card", change);
+        dispatchClusterEventOffBinderThread(ServiceManagerEventType.CAR_WARNING_CARD_CHANGED);
     }
 
     private void logPersistentClusterEvent(String event, String detail) {
@@ -666,6 +728,8 @@ public class ServiceManager {
         timeInitialized = SystemClock.uptimeMillis();
         AndroidAutoClusterController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.services.AndroidAutoNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.INSTANCE.start();
 
         Log.w(TAG, "Starting SimulatorGateway");
         try {
@@ -830,6 +894,11 @@ public class ServiceManager {
                                         + data.getIntValue()
                         );
                     }
+                    if (msgId == 141 || msgId == 74) {
+                        onCarWarningCardChanged(CarWarningCard.onMessage(
+                                msgId, data.getIntValue(), data.getIntArray_value(), SystemClock.uptimeMillis()));
+                        return;
+                    }
                     if (msgId == 133) {
                         int whichCard = data.getIntValue();
                         int previousCard = clusterCardView;
@@ -933,12 +1002,24 @@ public class ServiceManager {
                 @Override
                 public void onServiceConnected(ComponentName name, IBinder service) {
                     clusterService = IClusterService.Stub.asInterface(service);
+                    CarWarningCard.onRegistered(SystemClock.uptimeMillis());
                     try { clusterService.registerCallback(clusterCallback); } catch (Exception e) {}
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_INSTRUMENT_CUSTOM_MEDIA_INTEGRATION.getKey(), false)) {
-                        startClusterHeartbeat();
+                        // startClusterHeartbeat() is synchronized on this manager and
+                        // initializeServices() holds that lock for seconds; this callback is on
+                        // the main thread (blocked 3.4 s on 2026-12-04), so start it off-thread.
+                        Handler heartbeatHandler = backgroundHandler;
+                        if (heartbeatHandler != null) {
+                            heartbeatHandler.post(ServiceManager.this::startClusterHeartbeat);
+                        } else {
+                            startClusterHeartbeat();
+                        }
                     }
                 }
-                @Override public void onServiceDisconnected(ComponentName name) { clusterService = null; }
+                @Override public void onServiceDisconnected(ComponentName name) {
+                    clusterService = null;
+                    onCarWarningCardChanged(CarWarningCard.onServiceLost());
+                }
             };
             context.bindService(clusterIntent, clusterServiceConnection, Context.BIND_AUTO_CREATE);
 
@@ -1074,7 +1155,18 @@ public class ServiceManager {
                                     // LEFT/RIGHT are NOT predicted here. The wheel drives the car
                                     // directly; we learn the resulting card only from msgId=133.
                                     if (key == ClusterKey.BACK) {
-                                        dispatchServiceManagerEvent(ServiceManagerEventType.DISMISS_WARNING);
+                                        // Press time travels with the event: the projector handles it on
+                                        // the main thread, which can be seconds late, and the warning
+                                        // lockout must be judged at the moment the driver pressed.
+                                        // Until the projector has read the warnings the press is
+                                        // also kept (second arg true): it then applies them once.
+                                        long pressedAtMs = System.currentTimeMillis();
+                                        boolean keptForProjector = recordEarlyBackPress(pressedAtMs);
+                                        dispatchServiceManagerEvent(
+                                                ServiceManagerEventType.DISMISS_WARNING,
+                                                pressedAtMs,
+                                                keptForProjector
+                                        );
                                     }
                                     if (isLegacySportThemeActive()) {
                                         MainUiManager.getInstance().handleGeneralKeyEvents(
@@ -1133,6 +1225,7 @@ public class ServiceManager {
                                                     "InputService listener registered keyCodes="
                                                             + Arrays.toString(INPUT_LISTENER_KEY_CODES)
                                             );
+                                            onInputListenerRegistered("explicit");
                                         } catch (Exception e) {
                                             Log.e(
                                                     TAG,
@@ -1145,6 +1238,7 @@ public class ServiceManager {
                                                         inputListener
                                                 );
                                                 Log.w(TAG, "InputService wildcard listener registered");
+                                                onInputListenerRegistered("wildcard_fallback");
                                             } catch (Exception fallbackError) {
                                                 Log.e(TAG, "InputService wildcard listener registration failed", fallbackError);
                                             }
@@ -1172,6 +1266,8 @@ public class ServiceManager {
             }
             ShizukuUtils.runCommandAndGetOutput(new String[]{"settings", "put", "secure", "accessibility_enabled", "1"});
             ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "grant", context.getPackageName(), "android.permission.WRITE_SECURE_SETTINGS"});
+            // Lets the next boot start Impulse at system ready (AA map mount); no user step.
+            br.com.redesurftank.havalshisuku.services.EarlyStartListenerService.ensureEnabled(context);
             controlService.registerDataChangedListener(context.getPackageName(), listener);
             controlService.addListenerKey(App.getContext().getPackageName(), getCombinedKeys());
             startControlChannelWatchdog(); // #111: canal resiliente (ping 10s + recupera se o binder morre)
@@ -1274,6 +1370,9 @@ public class ServiceManager {
         servicesInitialized = true;
         AndroidAutoClusterController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.services.AndroidAutoNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.INSTANCE.start();
+        StealthModeManager.enforceOffState();
         br.com.redesurftank.havalshisuku.hud.HudOverlayController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.radar.RadarManager.INSTANCE.start();
         synchronized (pendingTasks) {
@@ -1299,6 +1398,7 @@ public class ServiceManager {
                 armStartupCurtainAutomation();
             }
         }
+        scheduleMaxAcStartupCheck();
         scheduleStartupReportReconciliations();
         // HEV Prioritário: no boot o carro costuma resetar o % (ex.: 45->80) e o app pode subir
         // depois do evento -> reaplica o valor salvo no init e depois monitora continuamente.
@@ -1676,6 +1776,9 @@ public class ServiceManager {
                 try {
                     if (getData(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue()).equals("0")) {
                         delayNextAVM = true;
+                        // The view this button asks for (DEFAULT = the car's own view), applied once open.
+                        CameraViewSelector.requestForNextOpen(CameraView.fromKey(sharedPreferences.getString(
+                                CameraView.slotPrefKey(button, tapType), CameraView.DEFAULT.getKey())));
                         dvr.setAVM(1);
                         Log.w(TAG, "Camera AVM temporarily triggered");
                         if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
@@ -2015,6 +2118,8 @@ public class ServiceManager {
      */
     public static final String APP_PREF_MAX_AC_ON_UNLOCK = "app.impulse.max_ac_on_unlock";
     public static final String APP_PREF_SEAT_VENT_WITH_AC = "app.impulse.seat_vent_with_ac";
+    /** Read-only: whether the automatic Max A/C is running right now. */
+    public static final String APP_MAX_AC_ACTIVE = "app.impulse.max_ac_active";
 
     private static final java.util.Map<String, SharedPreferencesKeys> APP_PREF_KEYS =
             java.util.Collections.unmodifiableMap(new java.util.HashMap<String, SharedPreferencesKeys>() {{
@@ -2037,6 +2142,7 @@ public class ServiceManager {
     }
 
     private void dispatchAppPreferences() {
+        dispatchTelemetryOnly(APP_MAX_AC_ACTIVE, isMaxAcActive ? "1" : "0");
         if (sharedPreferences == null) return;
         for (java.util.Map.Entry<String, SharedPreferencesKeys> e : APP_PREF_KEYS.entrySet()) {
             dispatchTelemetryOnly(e.getKey(),
@@ -2372,6 +2478,7 @@ public class ServiceManager {
             return;
         }
         boolean isHvacCommand = hvacKeysToSuspend.contains(key);
+        String shownBefore = isHvacCommand ? dataCache.get(key) : null;
         if (!isControlServiceAlive()) {
             Log.e(TAG, "ControlService not initialized");
             if (isHvacCommand) {
@@ -2387,8 +2494,8 @@ public class ServiceManager {
             return;
         }
 
-        // While the viewer holds the climate lease the OEM app is ALREADY disabled and must stay
-        // that way. Without this, the resume below would run `pm enable` 300 ms after the first
+        // While a climate lease is held (viewer, or the user's "hide the A/C screen" option) the OEM
+        // app is ALREADY disabled and must stay that way. Without this, the resume below would run `pm enable` 300 ms after the first
         // climate write from a theme and hand the car's popup back mid-hand-off.
         boolean shouldSuspend = isHvacCommand && !HvacPanelSuppressor.INSTANCE.isHeld();
         if (shouldSuspend) {
@@ -2408,6 +2515,10 @@ public class ServiceManager {
             controlService.request("cmd.common.request.set", key, value);
             if (isHvacCommand) {
                 publishOptimisticHvacValue(key, value);
+                if (isMaxAcActive && !Boolean.TRUE.equals(maxAcWriting.get())
+                        && MaxAcPolicy.isUserWrite(key, shownBefore, value)) {
+                    endMaxAcByUser("app", key, value);
+                }
             }
         } catch (Exception e) {
             Log.e(TAG, "Error updating data", e);
@@ -2498,8 +2609,14 @@ public class ServiceManager {
         }
 
         resumeHvacRunnable = () -> {
-            Log.w(TAG, "Resuming HVAC app after inactivity");
-            ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "enable", HVAC_PACKAGE_NAME});
+            // A lease taken while this was pending (the user's "hide the A/C screen" option, or the
+            // viewer) owns the OEM app now: re-enabling here would hand the popup back.
+            if (HvacPanelSuppressor.INSTANCE.isHeld()) {
+                Log.w(TAG, "Skipping HVAC resume: suppression lease is held");
+            } else {
+                Log.w(TAG, "Resuming HVAC app after inactivity");
+                ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "enable", HVAC_PACKAGE_NAME});
+            }
             isHvacSuspended = false;
             resumeHvacRunnable = null;
         };
@@ -2575,7 +2692,44 @@ public class ServiceManager {
         }
     }
 
+    public static final class VehicleSpeedSample {
+        public final double kmh;
+        public final long receiptNs;
+
+        VehicleSpeedSample(double kmh, long receiptNs) {
+            this.kmh = kmh;
+            this.receiptNs = receiptNs;
+        }
+    }
+
+    private volatile VehicleSpeedSample rawVehicleSpeedSample;
+
+    public VehicleSpeedSample getRawVehicleSpeedSample() {
+        return rawVehicleSpeedSample;
+    }
+
+    public Boolean peekKeyWarningReady() {
+        String state = peekCachedData(CarConstants.CAR_BASIC_DRIVING_READY_STATE.getValue());
+        if (state == null || state.trim().isEmpty()) return null;
+        String ready = state.trim();
+        if ("1".equals(ready)) return Boolean.TRUE;
+        if ("0".equals(ready) || "-1".equals(ready)) return Boolean.FALSE;
+        return null;
+    }
+
     public void OnDataChanged(String key, String value) {
+        if (CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue().equals(key)) {
+            VehicleSpeedSample sample = null;
+            try {
+                double kmh = Double.parseDouble(value);
+                if (kmh >= 0 && kmh <= 300) {
+                    sample = new VehicleSpeedSample(kmh, android.os.SystemClock.elapsedRealtimeNanos());
+                }
+            } catch (NumberFormatException | NullPointerException ignored) {
+                // Unavailable or non-numeric OEM value.
+            }
+            rawVehicleSpeedSample = sample;
+        }
         if (key != null && key.contains("door")) {
             Log.w(TAG, "[DOOR_DEBUG] key=" + key + " value=" + value);
         }
@@ -2609,7 +2763,15 @@ public class ServiceManager {
             return;
         }
         try {
+            if (isMaxAcActive && MaxAcPolicy.isCarSideChange(key, maxAcCommanded.get(key), value,
+                    SystemClock.elapsedRealtime() - maxAcLastWriteMs)) {
+                endMaxAcByUser("car", key, value);
+            }
+            if (key.equals(CarConstants.CAR_BASIC_GEAR_STATUS.getValue())) {
+                CameraViewSelector.onGear(value);
+            }
             if (key.equals(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue())) {
+                CameraViewSelector.onAvmPreviewStatus(value);
                 if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
                     Log.w(TAG, "Skipping projection guard for AVM_PREVIEW_STATUS_" + value + " because Android Auto is active on D3");
                     if (value.equals("1")) {
@@ -2765,7 +2927,7 @@ public class ServiceManager {
                     restoreBluetoothIfWasDisabled("POWER_ON_EVENT");
                     restoreWifiTetherIfWasDisabled();
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) {
-                        if (!isMaxAcActive) enableMaxAcOn();
+                        if (!isMaxAcActive) enableMaxAcOn("driving_ready_event");
                     }
                     // Ao ligar o carro, reaplica o % de bateria do HEV Prioritario (o carro costuma resetar).
                     applyHevSocTargetIfActive("POWER_ON");
@@ -3998,6 +4160,8 @@ public class ServiceManager {
 
         if (!isMaxAcActive) return;
         isMaxAcActive = false;
+        maxAcCommanded.clear();
+        traceMaxAc("max_ac_end", "reason", "cancel", "insideTemp", dataCache.get(CarConstants.CAR_BASIC_INSIDE_TEMP.getValue()));
         if (maxAcTimeoutRunnable != null) {
             backgroundHandler.removeCallbacks(maxAcTimeoutRunnable);
             maxAcTimeoutRunnable = null;
@@ -4021,38 +4185,134 @@ public class ServiceManager {
 
         previousAcState.clear();
         clearPersistedMaxAcState();
-        dispatchServiceManagerEvent(ServiceManagerEventType.MAX_AUTO_AC_STATUS_CHANGED, 0);
+        publishMaxAcStatus(0);
 
+    }
+
+    /** Cluster theme and bottom bar get the event; Impulse Home gets the key on the telemetry bus. */
+    private void publishMaxAcStatus(int active) {
+        dispatchServiceManagerEvent(ServiceManagerEventType.MAX_AUTO_AC_STATUS_CHANGED, active);
+        dispatchTelemetryOnly(APP_MAX_AC_ACTIVE, active == 1 ? "1" : "0");
+    }
+
+    /** A write made by Max A/C itself: remembered, so the car's echo is not taken for the person. */
+    private void writeMaxAc(String key, String value) {
+        maxAcWriting.set(true);
+        try {
+            if (MaxAcPolicy.isSetpointKey(key)) maxAcCommanded.put(key, value);
+            maxAcLastWriteMs = SystemClock.elapsedRealtime();
+            updateData(key, value);
+            maxAcLastWriteMs = SystemClock.elapsedRealtime();
+        } finally {
+            maxAcWriting.remove();
+        }
+    }
+
+    /** Fan/temperature changed by hand: Max A/C stops and what was chosen stays. */
+    private void endMaxAcByUser(String source, String key, String value) {
+        LinkedHashMap<String, String> restore;
+        synchronized (maxAcCommanded) {
+            if (!isMaxAcActive) return;
+            isMaxAcActive = false;
+            restore = MaxAcPolicy.restoreAfterUserChange(previousAcState, key, value);
+            previousAcState.clear();
+            maxAcCommanded.clear();
+        }
+        if (maxAcTimeoutRunnable != null) {
+            backgroundHandler.removeCallbacks(maxAcTimeoutRunnable);
+            maxAcTimeoutRunnable = null;
+        }
+        clearPersistedMaxAcState();
+        traceMaxAc("max_ac_end", "reason", "user_change", "source", source, "key", key, "value", value);
+        publishMaxAcStatus(0);
+        for (Map.Entry<String, String> entry : restore.entrySet()) {
+            updateData(entry.getKey(), entry.getValue());
+        }
     }
 
     public boolean isMaxAcActive() {
         return isMaxAcActive;
     }
 
-    private void enableMaxAcOn() {
-        enableMaxAcOnWithRetry(0);
+    /**
+     * O Max AC só era avaliado na TRANSIÇÃO de driving_ready p/ ligado. Na partida a frio o app
+     * sobe (~13 s) com o carro já pronto, a transição não chega (cluster-diagnostics de 09-11/12:
+     * todo boot a cortina dispara por driving_ready_poll) e o Max AC nunca rodava. Mesma solução
+     * da cortina: uma leitura ao vivo depois do init; se o carro já está pronto, avalia.
+     * Se a transição vier depois, o evento avalia de novo — o guard !isMaxAcActive evita duplicar.
+     */
+    private void scheduleMaxAcStartupCheck() {
+        if (backgroundHandler == null || maxAcStartupCheckScheduled) return;
+        if (!sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) return;
+        maxAcStartupCheckScheduled = true;
+        backgroundHandler.postDelayed(() -> {
+            String readyState = getUpdatedData(CarConstants.CAR_BASIC_DRIVING_READY_STATE.getValue());
+            boolean ready = isVehicleReadyStateOn(readyState);
+            traceMaxAc("max_ac_startup_check", "readyState", readyState, "ready", ready, "active", isMaxAcActive);
+            if (ready && !isMaxAcActive
+                    && sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) {
+                enableMaxAcOn("startup_ready_poll");
+            }
+        }, MAX_AC_READY_CHECK_DELAY_MS);
     }
 
-    private void enableMaxAcOnWithRetry(int retryCount) {
+    private void traceMaxAc(String event, Object... keyValues) {
+        Map<String, Object> details = new HashMap<>();
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            details.put(String.valueOf(keyValues[i]), keyValues[i + 1]);
+        }
+        ClusterPersistentEventLogger.log(event, details);
+    }
+
+    private void enableMaxAcOn(String trigger) {
+        enableMaxAcOnWithRetry(0, trigger);
+    }
+
+    private void enableMaxAcOnWithRetry(int retryCount, String trigger) {
         try {
             String tempStr = getUpdatedData(CarConstants.CAR_BASIC_INSIDE_TEMP.getValue());
-            if (tempStr == null) return;
-            float currentTemp = Float.parseFloat(tempStr);
+            float currentTemp = Float.NaN;
+            if (tempStr != null && !tempStr.trim().isEmpty()) {
+                try {
+                    currentTemp = Float.parseFloat(tempStr.trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
 
-            if (currentTemp >= 85.0f || currentTemp <= -40.0f) {
+            // Sem leitura ou leitura fora da faixa física: no boot o dado ainda não chegou / vem sentinela.
+            if (Float.isNaN(currentTemp) || currentTemp >= 85.0f || currentTemp <= -40.0f) {
                 if (retryCount < 5) {
-                    Log.w(TAG, "Invalid temp " + currentTemp + " at startup, delaying Max AC check... retry: " + retryCount);
-                    backgroundHandler.postDelayed(() -> enableMaxAcOnWithRetry(retryCount + 1), 1000);
+                    Log.w(TAG, "Invalid temp " + tempStr + " at startup, delaying Max AC check... retry: " + retryCount);
+                    backgroundHandler.postDelayed(() -> enableMaxAcOnWithRetry(retryCount + 1, trigger), 1000);
                 } else {
-                    Log.e(TAG, "Invalid temp " + currentTemp + " after max retries, aborting Max AC activation");
+                    Log.e(TAG, "Invalid temp " + tempStr + " after max retries, aborting Max AC activation");
+                    traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "temp_unavailable", "raw", tempStr);
                 }
                 return;
             }
 
-            float threshold = sharedPreferences.getFloat(SharedPreferencesKeys.MAX_AC_ON_UNLOCK_THRESHOLD.getKey(), 35.0f);
-            if (currentTemp >= threshold && !isMaxAcActive) {
+            float threshold = sharedPreferences.getFloat(SharedPreferencesKeys.MAX_AC_ON_UNLOCK_THRESHOLD.getKey(), MaxAcPolicy.DEFAULT_START_TEMP);
+            if (isMaxAcActive) {
+                traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "already_active", "insideTemp", currentTemp);
+                return;
+            }
+            if (currentTemp < threshold) {
+                traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "below_threshold",
+                        "insideTemp", currentTemp, "threshold", threshold);
+                return;
+            }
+            traceMaxAc("max_ac_activate", "trigger", trigger, "insideTemp", currentTemp, "threshold", threshold);
+            {
 
-                tryRestoreMaxAcState();
+                if (MaxAcPolicy.isSnapshotStillValid(
+                        getUpdatedData(CarConstants.CAR_HVAC_FAN_SPEED.getValue()),
+                        getUpdatedData(CarConstants.CAR_HVAC_DRIVER_TEMPERATURE.getValue()))) {
+                    tryRestoreMaxAcState();
+                } else {
+                    // Left over from another trip (app killed while Max A/C ran): would restore old settings.
+                    previousAcState.clear();
+                    clearPersistedMaxAcState();
+                }
                 if (previousAcState.isEmpty()) {
                     String prevPower = getUpdatedData(CarConstants.CAR_HVAC_POWER_MODE.getValue());
                     String prevAcEnable = getUpdatedData(CarConstants.CAR_HVAC_AC_ENABLE.getValue());
@@ -4080,15 +4340,15 @@ public class ServiceManager {
                     persistMaxAcState();
                 }
 
-                updateData(CarConstants.CAR_HVAC_POWER_MODE.getValue(), "1");
-                updateData(CarConstants.CAR_HVAC_AUTO_ENABLE.getValue(), "0");
-                updateData(CarConstants.CAR_HVAC_FAN_SPEED.getValue(), "7");
-                updateData(CarConstants.CAR_HVAC_DRIVER_TEMPERATURE.getValue(), "16.0");
-                updateData(CarConstants.CAR_HVAC_PASS_TEMPERATURE.getValue(), "16.0");
-                updateData(CarConstants.CAR_HVAC_SYNC_ENABLE.getValue(), "1");
-                updateData(CarConstants.CAR_HVAC_SETTING_COMFORT_CURVE.getValue(), "2"); // Max Cold
+                writeMaxAc(CarConstants.CAR_HVAC_POWER_MODE.getValue(), "1");
+                writeMaxAc(CarConstants.CAR_HVAC_AUTO_ENABLE.getValue(), "0");
+                writeMaxAc(CarConstants.CAR_HVAC_FAN_SPEED.getValue(), "7");
+                writeMaxAc(CarConstants.CAR_HVAC_DRIVER_TEMPERATURE.getValue(), "16.0");
+                writeMaxAc(CarConstants.CAR_HVAC_PASS_TEMPERATURE.getValue(), "16.0");
+                writeMaxAc(CarConstants.CAR_HVAC_SYNC_ENABLE.getValue(), "1");
+                writeMaxAc(CarConstants.CAR_HVAC_SETTING_COMFORT_CURVE.getValue(), "2"); // Max Cold
                 isMaxAcActive = true;
-                dispatchServiceManagerEvent(ServiceManagerEventType.MAX_AUTO_AC_STATUS_CHANGED, 1);
+                publishMaxAcStatus(1);
 
                 int timeoutMinutes = sharedPreferences.getInt(SharedPreferencesKeys.MAX_AC_TIMEOUT.getKey(), 0);
                 if (timeoutMinutes > 0) {
@@ -4131,6 +4391,7 @@ public class ServiceManager {
             String tempStr = getUpdatedData(CarConstants.CAR_BASIC_INSIDE_TEMP.getValue());
             if (tempStr == null) return;
             float currentTemp = Float.parseFloat(tempStr);
+            traceMaxAc("max_ac_temp", "insideTemp", currentTemp);
 
             float targetTemp = sharedPreferences.getFloat(SharedPreferencesKeys.MAX_AC_TARGET_TEMP.getKey(), 28.0f);
             float smoothingRange = 2.0f;
@@ -4161,21 +4422,26 @@ public class ServiceManager {
                 float newPassTemp = prevPassTemp - ((prevPassTemp - minTemp) * factor);
                 newPassTemp = Math.min(20, newPassTemp);
 
-                updateData(CarConstants.CAR_HVAC_FAN_SPEED.getValue(), String.valueOf(newFan));
-                updateData(prevDriverKey, String.format(Locale.US, "%.1f", newDriverTemp));
-                updateData(prevPassKey, String.format(Locale.US, "%.1f", newPassTemp));
+                stepMaxAc(CarConstants.CAR_HVAC_FAN_SPEED.getValue(), String.valueOf(newFan));
+                stepMaxAc(prevDriverKey, MaxAcPolicy.toHalfDegree(newDriverTemp));
+                stepMaxAc(prevPassKey, MaxAcPolicy.toHalfDegree(newPassTemp));
 
                 // Enforce Power and AC Enable to ensure they stay ON during the process
-                updateData(CarConstants.CAR_HVAC_POWER_MODE.getValue(), "1");
-                updateData(CarConstants.CAR_HVAC_AC_ENABLE.getValue(), "1");
+                stepMaxAc(CarConstants.CAR_HVAC_POWER_MODE.getValue(), "1");
+                stepMaxAc(CarConstants.CAR_HVAC_AC_ENABLE.getValue(), "1");
 
-                setOptimalAcCycleMode();
+                if (isMaxAcActive) setOptimalAcCycleMode();
 
                 Log.d(TAG, "Max AC Smoothing: Temp=" + currentTemp + ", Factor=" + factor + ", Fan=" + newFan + ", DriverTemp=" + newDriverTemp);
             }
         } catch (Exception e) {
             Log.e(TAG, "Error in Max AC Smoothing logic", e);
         }
+    }
+
+    /** One smoothing write; skipped if the person took over since the step began. */
+    private void stepMaxAc(String key, String value) {
+        if (isMaxAcActive) writeMaxAc(key, value);
     }
 
     private void persistMaxAcState() {

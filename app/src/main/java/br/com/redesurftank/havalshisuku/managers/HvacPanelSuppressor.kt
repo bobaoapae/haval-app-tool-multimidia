@@ -9,7 +9,8 @@ import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 
 /**
  * Holds the OEM HVAC app (`com.beantechs.hvac`) disabled while something has a lease on it, so the
- * car's own A/C popup stays away and the viewer can show its own.
+ * car's own A/C popup stays away. Two holders exist: a bound viewer (which shows its own popup) and
+ * the user's "Nao mostrar a tela do ar-condicionado ao mudar o ar" option ([USER_HOLDER]).
  *
  * Measured on the car 2026-09-22, and this is what makes the whole approach acceptable:
  *
@@ -39,13 +40,13 @@ object HvacPanelSuppressor {
     /** The OEM climate app. Also read by [ServiceManager] for its own short suspensions. */
     const val HVAC_PACKAGE = "com.beantechs.hvac"
 
-    /** Holders of the lease, by tag (e.g. "viewer"). A lease is held while this is not empty. */
+    /** Holders of the lease, by tag ("viewer", [USER_HOLDER]). Held while this is not empty. */
     private val holders = mutableSetOf<String>()
 
     /**
      * Told whenever suppression actually starts or stops. The bound viewer needs this: if it
      * assumed its request was granted it would show its own popup while the car still shows the OEM
-     * one — the user's toggle, the declared API level and the signer can all refuse the lease.
+     * one — the declared API level and the signer can both refuse the lease.
      */
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
@@ -67,36 +68,32 @@ object HvacPanelSuppressor {
         App.getDeviceProtectedContext()
             .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
 
-    /** The user's opt-in. Without it a bound viewer changes nothing. */
-    fun isFeatureEnabled(): Boolean =
-        prefs().getBoolean(SharedPreferencesKeys.VIEWER_CLIMATE_HANDOFF.key, false)
+    /**
+     * Holder for the user's "Nao mostrar a tela do ar-condicionado ao mudar o ar" option
+     * ([SharedPreferencesKeys.HIDE_HVAC_SCREEN]). It is derived from the preference on every
+     * [reconcile], so service start, BOOT_COMPLETED and stealth mode all follow the stored choice.
+     */
+    const val USER_HOLDER = "user_hide_screen"
 
-    /** Told when the user's opt-in changes. See [setFeatureEnabled] for why this exists. */
-    private val featureListeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
-
-    fun addFeatureListener(listener: (Boolean) -> Unit): () -> Unit {
-        featureListeners.add(listener)
-        return { featureListeners.remove(listener) }
-    }
+    /** The user's "keep the car's A/C screen away" option. */
+    fun isHideScreenEnabled(): Boolean =
+        prefs().getBoolean(SharedPreferencesKeys.HIDE_HVAC_SCREEN.key, false)
 
     /**
-     * Writes the user's opt-in and re-evaluates.
-     *
-     * The settings screen must go through here rather than writing the preference itself. A viewer
-     * asks for the lease ONCE, when it binds; switching the feature on afterwards would otherwise
-     * change nothing at all, because no holder is registered and [reconcile] has nothing to act on.
-     * Measured on the car 2026-09-23: the toggle read as on while the OEM A/C app stayed enabled.
+     * Writes the user's option and applies it at once: on disables the OEM app now, off gives it
+     * back now (unless a viewer still holds its own lease).
      */
-    fun setFeatureEnabled(enabled: Boolean) {
-        prefs().edit().putBoolean(SharedPreferencesKeys.VIEWER_CLIMATE_HANDOFF.key, enabled).commit()
-        Log.w(TAG, "Climate hand-off ${if (enabled) "enabled" else "disabled"} by the user")
-        // Listeners first: a bound client that was refused earlier re-takes the lease here, and
-        // the reconcile below then has a holder to act on.
-        featureListeners.forEach { listener ->
-            runCatching { listener(enabled) }
-                .onFailure { Log.e(TAG, "Feature listener failed", it) }
-        }
-        reconcile("feature_toggle")
+    @Synchronized
+    fun setHideScreenEnabled(enabled: Boolean) {
+        prefs().edit().putBoolean(SharedPreferencesKeys.HIDE_HVAC_SCREEN.key, enabled).commit()
+        Log.w(TAG, "Hide A/C screen ${if (enabled) "enabled" else "disabled"} by the user")
+        reconcile("user_option")
+    }
+
+    /** Keeps [USER_HOLDER] in [holders] exactly while the preference is on. */
+    private fun syncUserHolder() {
+        val changed = if (isHideScreenEnabled()) holders.add(USER_HOLDER) else holders.remove(USER_HOLDER)
+        if (changed) Log.w(TAG, "User option holder synced (holders=$holders)")
     }
 
     /**
@@ -116,7 +113,7 @@ object HvacPanelSuppressor {
     /** True while the OEM app is being held disabled by this object. */
     @Synchronized
     fun isHeld(): Boolean =
-        HvacSuppressionPolicy.leaseHeld(holders, isFeatureEnabled())
+        HvacSuppressionPolicy.leaseHeld(holders)
 
     /** Takes the lease for [holder]. Idempotent per holder. */
     @Synchronized
@@ -133,12 +130,18 @@ object HvacPanelSuppressor {
     }
 
     /**
-     * Re-applies the decision without changing the holders. Call at service start, at boot, and
-     * whenever the user's toggle changes — this is what recovers a car that was left with the OEM
-     * app disabled by a crash or a reboot.
+     * Re-applies the decision. Only the user-option holder is re-derived (from its preference);
+     * viewer leases are left alone. Call at service start, at boot, and whenever the option
+     * changes — this is what recovers a car that was left with the OEM app disabled by a crash or
+     * a reboot. A marker the car contradicts (something else ran `pm enable`) is dropped first, so
+     * a held lease is enforced again instead of reading as already done.
      */
     @Synchronized
     fun reconcile(reason: String) {
+        if (markerSet() && isHvacEnabled()) {
+            Log.w(TAG, "[$reason] Marker set but $HVAC_PACKAGE is enabled; dropping the marker")
+            setMarker(false)
+        }
         apply("reconcile:$reason")
     }
 
@@ -155,7 +158,8 @@ object HvacPanelSuppressor {
     }.getOrDefault(false)
 
     private fun apply(reason: String) {
-        val held = HvacSuppressionPolicy.leaseHeld(holders, isFeatureEnabled())
+        syncUserHolder()
+        val held = HvacSuppressionPolicy.leaseHeld(holders)
         val action = HvacSuppressionPolicy.decide(held, markerSet())
         when (action) {
             HvacSuppressionPolicy.Action.NONE -> Unit
@@ -172,6 +176,13 @@ object HvacPanelSuppressor {
                     arrayOf("pm", "disable-user", "--user", "0", HVAC_PACKAGE)
                 )
                 ShizukuUtils.runCommandAndGetOutput(arrayOf("am", "force-stop", HVAC_PACKAGE))
+                // A disable that silently did nothing (Shizuku not bound yet) must not leave the
+                // marker claiming otherwise, or every later reconcile reads NONE and the user's
+                // option never takes effect. The app is enabled, so clearing the marker is safe.
+                if (isHvacEnabled()) {
+                    Log.e(TAG, "[$reason] $HVAC_PACKAGE still enabled after disable; clearing marker")
+                    setMarker(false)
+                }
             }
 
             HvacSuppressionPolicy.Action.ENABLE -> {
@@ -195,8 +206,8 @@ object HvacPanelSuppressor {
             }
         }
 
-        // Only on a real transition, so a bound viewer is told when its request was refused (the
-        // toggle is off, the lease was dropped elsewhere) rather than assuming it succeeded.
+        // Only on a real transition, so a bound viewer is told when the state changed under it
+        // rather than assuming its request succeeded.
         if (action != HvacSuppressionPolicy.Action.NONE) notifyListeners(held)
     }
 }

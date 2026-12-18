@@ -1,7 +1,9 @@
 package br.com.redesurftank.havalshisuku.managers
 
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,5 +110,29 @@ class ClusterBackgroundSyncTest {
         ClusterBackgroundSync.markD1Detached()
         assertFalse(ClusterBackgroundSync.isD1Attached())
         assertFalse(ClusterBackgroundSync.isD1Ready("id-1"))
+    }
+
+    @Test
+    fun mirrorNameIsStablePerUrlAndSafe() {
+        val a = ClusterBackgroundSync.mirrorFileName("https://w.wallhaven.cc/full/48/wallhaven-483k3k.jpg")
+        assertEquals(a, ClusterBackgroundSync.mirrorFileName("https://w.wallhaven.cc/full/48/wallhaven-483k3k.jpg"))
+        assertNotEquals(a, ClusterBackgroundSync.mirrorFileName("https://w.wallhaven.cc/full/48/wallhaven-other.jpg"))
+        assertTrue(a.matches(Regex("[0-9a-f]{40}[.]img")))
+    }
+
+    @Test
+    fun pruneKeepsCurrentAndNewestTwoOthers() {
+        val files = listOf("old.img" to 1L, "cur.img" to 2L, "mid.img" to 3L, "new.img" to 4L, "older.img" to 0L)
+        assertEquals(
+            listOf("old.img", "older.img"),
+            ClusterBackgroundSync.mirrorsToPrune(files, current = "cur.img", keep = 3)
+        )
+    }
+
+    @Test
+    fun pruneNeverDeletesCurrentEvenWhenOldest() {
+        val files = listOf("cur.img" to 0L, "a.img" to 5L)
+        assertEquals(emptyList<String>(), ClusterBackgroundSync.mirrorsToPrune(files, current = "cur.img", keep = 3))
+        assertEquals(listOf("a.img"), ClusterBackgroundSync.mirrorsToPrune(files, current = "cur.img", keep = 1))
     }
 }

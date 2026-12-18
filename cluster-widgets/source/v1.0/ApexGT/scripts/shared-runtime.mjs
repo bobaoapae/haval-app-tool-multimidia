@@ -19,6 +19,8 @@ const SOURCES = [
     { file: '../shared/tbt/tbtTurnIcons.js' },
     { file: '../shared/tbt/tbtLanes.js' },
     { file: '../shared/tbt/tbtCard.js' },
+    // Whether Impulse draws the card itself (bridge 1.0.3, <TurnByTurn owner="host"/>).
+    { file: '../shared/tbt/tbtOwner.js' },
 ];
 const EXPORTS = [
     'createAcFocusPreference',
@@ -27,6 +29,7 @@ const EXPORTS = [
     'createTbtCard',
     'parseNavigationDirections',
     'parseRadarAlert',
+    'hostOwnsTurnByTurn',
 ];
 
 function stripModuleSyntax(source) {

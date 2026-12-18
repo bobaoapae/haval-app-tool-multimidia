@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,12 +65,15 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
 
     // The update runs on its own thread for up to a few minutes: refresh the figures meanwhile.
     LaunchedEffect(Unit) {
+        RadarManager.ensureDatabaseLoaded()
         while (true) {
             val prefs = RadarSettings.prefs()
             status = RadarRepository.status
             updating = RadarUpdater.running
             lastUpdate = prefs.getLong(SharedPreferencesKeys.RADAR_LAST_UPDATE_MS.key, 0L)
-            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty()
+            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty().ifBlank {
+                if (status == null && RadarManager.databaseLoadError) "Não foi possível preparar as bases de radar." else ""
+            }
             delay(1_500)
         }
     }
@@ -101,12 +105,7 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 SwitchRow("Alerta de radar", "Usa o GPS da central para avisar radares à frente.", config.enabled) {
                     save(config.copy(enabled = it))
                 }
-                SwitchRow("Mostrar no HUD", "Placa com o limite e a distância no lugar das setas.", config.showOnHud) {
-                    save(config.copy(showOnHud = it))
-                }
-                SwitchRow("Mostrar no painel (tema)", "No card de navegação do cluster.", config.showOnTheme) {
-                    save(config.copy(showOnTheme = it))
-                }
+                RadarDisplayOptions(config, ::save)
             }
         }
 
@@ -145,9 +144,21 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 )
                 SwitchRow(
                     "Som só acima do limite",
-                    "A placa aparece sempre; o som toca só se estiver acima da velocidade do radar.",
+                    "Toca os avisos sonoros apenas acima do limite do radar.",
                     config.soundOnlyOverLimit
                 ) { save(config.copy(soundOnlyOverLimit = it)) }
+            }
+        }
+
+        if (ClusterPersistentEventLogger.isDiagnosticLoggingAvailable()) {
+            StyledCard {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SwitchRow(
+                        "Registrar diagnóstico de radares",
+                        "Registra passagens e decisões no log local enquanto a captura geral estiver ativa.",
+                        config.diagnosticLoggingEnabled
+                    ) { save(config.copy(diagnosticLoggingEnabled = it)) }
+                }
             }
         }
 
@@ -155,7 +166,7 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitle("Testar")
                 Text(
-                    "Simula a passagem por um radar de 60 km/h a 700 m numa via reta (cerca de 50 s), no HUD, no painel e com os sons.",
+                    "Simula a passagem por um radar de 60 km/h em cerca de 50 s. Habilita HUD e painel para o teste e respeita os filtros e sons configurados.",
                     color = AppColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -215,13 +226,43 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun RadarDisplayOptions(config: RadarConfig, onChange: (RadarConfig) -> Unit) {
+    SwitchRow("Mostrar no HUD", "Placa com o limite e a distância no lugar das setas.", config.showOnHud) {
+        onChange(config.copy(showOnHud = it))
+    }
+    SwitchRow(
+        "HUD só acima do limite", null, config.hudOnlyOverLimit,
+        enabled = config.showOnHud, modifier = Modifier.padding(start = 24.dp)
+    ) { onChange(config.copy(hudOnlyOverLimit = it)) }
+    SwitchRow("Mostrar no painel (tema)", "No card de navegação do cluster.", config.showOnTheme) {
+        onChange(config.copy(showOnTheme = it))
+    }
+    SwitchRow(
+        "Painel só acima do limite", null, config.themeOnlyOverLimit,
+        enabled = config.showOnTheme, modifier = Modifier.padding(start = 24.dp)
+    ) { onChange(config.copy(themeOnlyOverLimit = it)) }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit
+) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = AppColors.TextSecondary, fontSize = 14.sp)
+            Text(
+                title,
+                color = if (enabled) AppColors.TextPrimary else ImpTokens.TextMuted,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (subtitle != null) Text(subtitle, color = AppColors.TextSecondary, fontSize = 14.sp)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

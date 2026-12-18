@@ -525,7 +525,7 @@ public final class ClusterIntegration {
             }
             @Override public void close()throws Exception{
                 try{if(decoder!=null){decoder.close();decoder=null;}}
-                catch(Throwable failure){slotHealthy=false;propagate(failure);}
+                catch(Throwable failure){slotHealthy=false;Log.e(TAG,"CLUSTER codec release failed; slot kept",failure);propagate(failure);}
                 finally{if(ownsSlot&&slotHealthy){ownsSlot=false;DECODER_SLOT.release();}}
                 // Uncertain native release quarantines this slot until process
                 // restart. Never start overlapping codecs after cleanup failure.

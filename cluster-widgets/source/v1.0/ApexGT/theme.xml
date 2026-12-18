@@ -1,7 +1,7 @@
 <theme>
     <name>Apex GT</name>
     <description>Contour e Vector: dois displays Apex GT com instrumentos dinâmicos, menus do veículo, centro transparente para o ADAS nativo, velocidade calibrada como o HUD e projeção integrada ao mapa.</description>
-    <version>1.0.18</version>
+    <version>1.0.22</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
@@ -17,6 +17,13 @@
         <DisplayMode name="Ampla" x="0" y="0" width="1920" height="720"/>
         <DisplayMode name="Janela" x="520" y="120" width="880" height="530"/>
     </DisplayModes>
+    <!--
+      Impulse draws the turn-by-turn card on this theme (docs/architecture/tbt-host-card.md), by
+      default where apex-tbt.css puts the theme's own: centred, top of the 520..1400 x 120..650
+      window. The driver can move, resize and restyle it in Telas. On an app older than bridge
+      1.0.3 apex-tbt.js mounts the theme's own card.
+    -->
+    <TurnByTurn owner="host" x="960" y="130"/>
     <configurations>
         <configuration>
             <id>apex_display_mode</id>

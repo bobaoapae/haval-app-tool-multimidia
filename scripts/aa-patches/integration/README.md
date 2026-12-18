@@ -404,7 +404,9 @@ and existing JVM unit tasks are checked by the PR's exact-head CI after publicat
 
 ## Shipped build on v9 (`app/src/main/assets/aa_patches/AndroidAutoService.apk`)
 
-**Current: md5 `05fd3775` — package-only trust (2026-10-14).** Built with
+**Current: md5 `2a057066` — slot release after a dead host (2026-12-04).** Same build and signing as `05fd3775` below; only `ClusterAvcDecoder.close` and `SwitchingDecoder.close` changed. When Impulse dies mid-stream the codec errors on the dead Surface and `stop()` throws; if `release()` returns and the callback thread stops, the close is now settled and the CLUSTER slot is reused (before: slot quarantined until the AA process restarted, i.e. a reboot). Release failures still quarantine and are now logged. Car-verified: Impulse killed while streaming, map live again 6 s later. Windows build: run from a short output path (e.g. `C:\pr152lf\svc1204\out`); a deep path breaks apktool's decode ("Decoded smali tree differs").
+
+**Previous: md5 `05fd3775` — package-only trust (2026-10-14).** Built with
 `--enable-handoff --package-trust-only` from the pinned stock Service (sha256 `a9cfb4c0…`), signed
 v3 with the OEM projection key (`bin/debug.keystore`, alias `debug`, SHA-256 `3c7d7030…`, same as
 before). `ClusterAuthorization` still requires the caller to be the single app installed as
@@ -417,7 +419,7 @@ Windows build: apktool writes CRLF and the reviewed profile hashes LF, so run th
 "` through an @argfile for every call except the
 `-XshowSettings:properties` version probe (the test suite deliberately refuses CRLF normalization).
 
-**Previous: md5 `79adcdb3`.** Its only client pin was `7e00ad11a25d1e24…` (one developer's
+**Older: md5 `79adcdb3`.** Its only client pin was `7e00ad11a25d1e24…` (one developer's
 `~/.android/debug.keystore`): every other Impulse build — other developers' debug builds and
 release — was refused ("Untrusted CLUSTER client signing certificate", controller state 6).
 `16a09e667f3b…`, `7be3a99482e3…` and `3c7d703011f1…` in its dex are not client pins: the first

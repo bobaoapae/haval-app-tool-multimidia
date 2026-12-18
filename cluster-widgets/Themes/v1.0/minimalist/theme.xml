@@ -1,7 +1,7 @@
 <theme>
     <name>Minimalist</name>
     <description>Clean, square edges, flat menu, and minimalist typography.</description>
-    <version>1.0.9</version>
+    <version>1.0.17</version>
     <minBridgeVersion>1.0.2</minBridgeVersion>
     <contractVersion>v1.0</contractVersion>
     <thumbnail>thumbnail.png</thumbnail>
@@ -17,6 +17,13 @@
         <width>1920</width>
         <height>596</height>
     </AppDefaultPosition>
+
+    <!--
+      Impulse draws the turn-by-turn card on this theme (docs/architecture/tbt-host-card.md):
+      x = card centre, y = card top, in the 1920x720 cluster. The driver can move, resize and
+      restyle it in Telas. On an app older than bridge 1.0.3 the theme draws its own card.
+    -->
+    <TurnByTurn owner="host" x="960" y="80"/>
 
     <!--
       nativeMasks — Purpose: sections of the background are drawn as rectangles directly on
@@ -81,14 +88,6 @@
             <group>Exibição</group>
         </configuration>
         <configuration>
-            <id>show_navigation_card</id>
-            <label>Exibir Card de Navegação</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showNavigationCard</stateVariable>
-            <group>Exibição</group>
-        </configuration>
-        <configuration>
             <id>app_display_mode</id>
             <label>Modo de Exibição de Outros Apps</label>
             <type>combo</type>
@@ -97,28 +96,41 @@
             <stateVariable>appDisplayMode</stateVariable>
             <group>Exibição</group>
         </configuration>
+        <!-- Replaced the show_regen_icon on/off switch (a stored "off" maps to Nenhum).
+             Dinâmico pulses the indicator green while the car recovers energy. -->
         <configuration>
-            <id>show_regen_icon</id>
-            <label>Exibir Indicador de Regen</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showRegenIcon</stateVariable>
+            <id>regen_icon_style</id>
+            <label>Indicador de Regen</label>
+            <type>combo</type>
+            <options>Nenhum, Estático, Dinâmico</options>
+            <optionImages>regen-none.webp, regen-static.webp, regen-dynamic.webp</optionImages>
+            <default>Estático</default>
+            <stateVariable>regenIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
+        <!-- Replaced the show_traction_icon on/off switch; the theme maps a stored
+             "off" to Nenhum. <optionImages> (optional, one file per option, in the
+             theme folder) lets newer app builds draw picture buttons; older builds
+             ignore the tag and show the usual text combo. -->
         <configuration>
-            <id>show_traction_icon</id>
-            <label>Exibir Indicador de Tração</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showTractionIcon</stateVariable>
+            <id>traction_icon_style</id>
+            <label>Indicador de Tração</label>
+            <type>combo</type>
+            <options>Nenhum, Carro, Texto, 4x4</options>
+            <optionImages>traction-none.webp, traction-car.webp, traction-text.webp, traction-4x4.webp</optionImages>
+            <default>Carro</default>
+            <stateVariable>tractionIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
+        <!-- Replaced the show_rpm_icon on/off switch (a stored "off" maps to Nenhum). -->
         <configuration>
-            <id>show_rpm_icon</id>
-            <label>Exibir Indicador de RPM</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showRpmIcon</stateVariable>
+            <id>rpm_icon_style</id>
+            <label>Indicador de RPM</label>
+            <type>combo</type>
+            <options>Nenhum, Dinâmico</options>
+            <optionImages>rpm-none.webp, rpm-dynamic.webp</optionImages>
+            <default>Dinâmico</default>
+            <stateVariable>rpmIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
         <!-- Multiple selection, stored as a comma separated list. On app builds that do

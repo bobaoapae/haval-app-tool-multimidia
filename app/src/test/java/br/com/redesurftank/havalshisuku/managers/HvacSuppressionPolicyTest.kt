@@ -11,13 +11,24 @@ class HvacSuppressionPolicyTest {
 
     @Test
     fun noHoldersMeansNoSuppression() {
-        assertFalse(HvacSuppressionPolicy.leaseHeld(emptySet(), featureEnabled = true))
+        assertFalse(HvacSuppressionPolicy.leaseHeld(emptySet()))
     }
 
     @Test
-    fun aHolderSuppressesOnlyWhenTheUserAskedForIt() {
-        assertTrue(HvacSuppressionPolicy.leaseHeld(setOf("viewer"), featureEnabled = true))
-        assertFalse(HvacSuppressionPolicy.leaseHeld(setOf("viewer"), featureEnabled = false))
+    fun anyHolderSuppresses() {
+        assertTrue(HvacSuppressionPolicy.leaseHeld(setOf("viewer")))
+        assertTrue(HvacSuppressionPolicy.leaseHeld(setOf("user_hide_screen")))
+        assertTrue(HvacSuppressionPolicy.leaseHeld(setOf("viewer", "user_hide_screen")))
+    }
+
+    /** The viewer leaving must not hand the screen back while the user's option still holds. */
+    @Test
+    fun theUserOptionOutlivesTheViewer() {
+        val held = HvacSuppressionPolicy.leaseHeld(setOf("user_hide_screen"))
+        assertEquals(
+            HvacSuppressionPolicy.Action.NONE,
+            HvacSuppressionPolicy.decide(leaseHeld = held, markerSet = true)
+        )
     }
 
     // --- the decision -----------------------------------------------------
@@ -58,17 +69,17 @@ class HvacSuppressionPolicyTest {
     @Test
     fun aCrashOrRebootIsRecoveredOnReconcile() {
         val holdersAfterRestart = emptySet<String>()
-        val held = HvacSuppressionPolicy.leaseHeld(holdersAfterRestart, featureEnabled = true)
+        val held = HvacSuppressionPolicy.leaseHeld(holdersAfterRestart)
         assertEquals(
             HvacSuppressionPolicy.Action.ENABLE,
             HvacSuppressionPolicy.decide(leaseHeld = held, markerSet = true)
         )
     }
 
-    /** Turning the feature off must hand the car's popup back even while the viewer is bound. */
+    /** Switching the user's option off with no viewer bound hands the car's popup back. */
     @Test
-    fun turningTheFeatureOffReleasesEvenWithAHolder() {
-        val held = HvacSuppressionPolicy.leaseHeld(setOf("viewer"), featureEnabled = false)
+    fun droppingTheLastHolderReleases() {
+        val held = HvacSuppressionPolicy.leaseHeld(emptySet())
         assertEquals(
             HvacSuppressionPolicy.Action.ENABLE,
             HvacSuppressionPolicy.decide(leaseHeld = held, markerSet = true)

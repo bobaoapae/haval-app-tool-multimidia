@@ -22,13 +22,38 @@ public final class ClusterSurfaceOutput {
     public final Surface surface;
     private final ClusterLeaseBarrier barrier;
     private final AtomicBoolean detached=new AtomicBoolean();
+    /**
+     * Tee input only (see {@link #teeInput}): releases the GL-attached texture on its own thread.
+     * Null for a TextureView-owned consumer, which is released on main as before.
+     */
+    private final Runnable teeDisposer;
 
     private ClusterSurfaceOutput(SurfaceTexture texture) {
+        this(texture,null);
+    }
+    private ClusterSurfaceOutput(SurfaceTexture texture,Runnable teeDisposer) {
         this.texture=texture;
         this.surface=new Surface(texture);
+        this.teeDisposer=teeDisposer;
         this.barrier=new ClusterLeaseBarrier(()->{
             if(!MAIN.post(this::disposeOnMain)) throw new IllegalStateException("Surface cleanup handler stopped");
         });
+    }
+    /**
+     * The GPU tee's input (ImpulseStreams): a SurfaceTexture attached to Impulse's own GL context,
+     * which then draws each frame to D3 and to hub subscribers. Same lease barrier as a view-owned
+     * consumer: nothing is released while the remote decoder or the transport may still hold it.
+     * The owner side is closed with {@link #detachViewOwner()} when the tee shuts down;
+     * {@code disposer} then runs (posted from main) once every borrow is closed too, and must
+     * release {@link #texture} and {@link #surface} on the GL thread.
+     */
+    public static ClusterSurfaceOutput teeInput(SurfaceTexture texture,Runnable disposer) {
+        synchronized(POOL_LOCK) {
+            if(OWNED.containsKey(texture)) throw new IllegalStateException("Consumer adopted twice");
+            if(OWNED.size()>=MAX_OWNED) return null;
+            ClusterSurfaceOutput output=new ClusterSurfaceOutput(texture,disposer);
+            OWNED.put(texture,output); return output;
+        }
     }
     /** Called only for a fresh TextureView callback-owned consumer, on main. */
     public static ClusterSurfaceOutput adopt(SurfaceTexture texture) {
@@ -65,8 +90,13 @@ public final class ClusterSurfaceOutput {
     private void disposeOnMain() {
         // Both the view owner and every remote/transport borrow are closed.
         Throwable failure=null;
-        try { surface.release(); } catch(Throwable problem) { failure=problem; }
-        try { texture.release(); } catch(Throwable problem) { if(failure==null) failure=problem; }
+        if(teeDisposer!=null) {
+            // GL-attached: the tee releases it on its own thread.
+            try { teeDisposer.run(); } catch(Throwable problem) { failure=problem; }
+        } else {
+            try { surface.release(); } catch(Throwable problem) { failure=problem; }
+            try { texture.release(); } catch(Throwable problem) { if(failure==null) failure=problem; }
+        }
         if(failure!=null) { Log.e(TAG,"Disposal uncertain; keeping bounded quarantine",failure); return; }
         Runnable listener;
         synchronized(POOL_LOCK) { OWNED.remove(texture); listener=capacityListener; }

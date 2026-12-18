@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
@@ -63,6 +64,12 @@ object StartupAppManager {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
 
+    private const val MOUNT_WAIT_STEP_MS = 250L
+    private const val MOUNT_WAIT_MAX_MS = 10_000L
+    private var mountWaitStartedAt = 0L
+    private var mountWaitReason = ""
+    private val mountWaitRetry = Runnable { onBootCompleted(mountWaitReason) }
+
     /** O que estava no topo quando a escada começou. Qualquer outra coisa depois = o motorista agiu. */
     private var baselineTop: String? = null
     private var baselineCaptured = false
@@ -112,6 +119,18 @@ object StartupAppManager {
      * de boot faz toda chamada depois da primeira virar no-op.
      */
     fun onBootCompleted(reason: String) {
+        // While the Android Auto patch mount is still retrying, opening an app only competes
+        // with it for the seconds before Android Auto starts. Wait for it, up to a cap.
+        if (!App.isAaMountSettled()) {
+            val now = SystemClock.elapsedRealtime()
+            if (mountWaitStartedAt == 0L) mountWaitStartedAt = now
+            if (now - mountWaitStartedAt < MOUNT_WAIT_MAX_MS) {
+                handler.removeCallbacks(mountWaitRetry)
+                mountWaitReason = reason
+                handler.postDelayed(mountWaitRetry, MOUNT_WAIT_STEP_MS)
+                return
+            }
+        }
         val pkg = mainDisplayPackage()
         if (pkg.isEmpty()) {
             Log.d(TAG, "[$reason] Nenhum app configurado para abrir no D0")

@@ -178,6 +178,16 @@ try {
     fs.copyFileSync(bgSrc, bgDest);
     console.log(`✅ Copiado car-bg.png para Themes: ${bgDest}`);
   }
+  // Settings-dialog previews named by theme.xml <optionImages>; the package is
+  // flat, so they travel next to theme.xml. Regenerate with
+  // scripts/make-traction-previews.py.
+  var previewsDir = path.join(__dirname, 'src', 'assets', 'previews');
+  if (fs.existsSync(previewsDir)) {
+    fs.readdirSync(previewsDir).filter(function (f) { return /\.(webp|png|gif)$/i.test(f); }).forEach(function (f) {
+      fs.copyFileSync(path.join(previewsDir, f), path.join(themesDir, f));
+      console.log(`✅ Copiado ${f} para Themes`);
+    });
+  }
 } catch (err) {
   console.error(`❌ Erro ao copiar para Themes: ${err.message}`);
 }

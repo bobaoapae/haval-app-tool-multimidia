@@ -12,6 +12,8 @@ Typical theme → host flow:
 - `getCarData` / `updateCarData` — read declared contract telemetry / write the small vehicle-setting allowlist
 - `heartbeat()` — WebView liveness
 - Layout / theme wallpaper / theme-scoped preferences — as documented in THEME_GUIDE
+- `setClusterCamera(visible, view, x, y, width, height)` (1.0.4) — car camera under the page; handled by `projectors/ClusterCameraHost.kt`, which answers with `control('clusterCameraState', …)`
+- `setClusterCameraVision(enhance, detect)` (1.0.5) — the camera's image options; saved by `streams/CameraVisionSettings.kt`, drawn by `streams/GlFanout.kt` (see `camera-vision.md`)
 
 Host → theme:
 

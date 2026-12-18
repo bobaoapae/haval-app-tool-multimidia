@@ -109,6 +109,7 @@ export class ThemeBridgeAdapter {
             "carPlayInDash",
             "projectionMirrorInDash",
             "aaClusterInDash",
+            "carPlayClusterInDash",
             "projectionPreparingD3",
             "projectionCardOverlayAllowed",
             "warningActive",

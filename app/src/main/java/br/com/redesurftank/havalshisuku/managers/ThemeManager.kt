@@ -99,6 +99,16 @@ class ThemeManager private constructor(val context: Context) {
             }
     }
 
+    /**
+     * A plain file shipped inside an installed theme's folder (e.g. a settings preview
+     * named by <optionImages>), or null when the theme isn't installed, the name tries
+     * to leave the folder, or the file is missing.
+     */
+    fun getInstalledThemeFile(folderName: String, fileName: String): File? {
+        if (folderName.isBlank() || fileName.isBlank() || File(fileName).name != fileName) return null
+        return File(File(themesDir, folderName), fileName).takeIf { it.isFile }
+    }
+
     fun getLocalThemes(): List<ThemeMetadata> {
         val results = mutableListOf<ThemeMetadata>()
 
@@ -411,6 +421,7 @@ class ThemeManager private constructor(val context: Context) {
             var configStateVar = ""
             var configOptions = ""
             var configGroup = ""
+            var configOptionImages = ""
 
             var fuelMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 0, y = 520, width = 380, height = 200)
             var batteryMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1540, y = 520, width = 380, height = 200)
@@ -418,6 +429,7 @@ class ThemeManager private constructor(val context: Context) {
             var infoMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1320, y = 0, width = 600, height = 720)
             var topCenterMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 710, y = 0, width = 500, height = 67)
             var hasNativeMasks = false
+            var turnByTurn: br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn? = null
 
             while (parser.next() != XmlPullParser.END_DOCUMENT) {
                 val eventType = parser.eventType
@@ -447,6 +459,15 @@ class ThemeManager private constructor(val context: Context) {
                                 Log.w(TAG, "Ignoring <DisplayMode> in $folderName: needs name, x, y, width and height attributes")
                             }
                         }
+                        // Who draws the turn-by-turn card (docs/architecture/tbt-host-card.md).
+                        // Attributes for the same reason as DisplayMode above.
+                        "TurnByTurn" -> turnByTurn =
+                            br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn.fromAttributes(
+                                owner = parser.getAttributeValue(null, "owner"),
+                                x = parser.getAttributeValue(null, "x"),
+                                y = parser.getAttributeValue(null, "y"),
+                                scale = parser.getAttributeValue(null, "scale")
+                            )
                         "fuelMask", "batteryMask", "speedMask", "infoMask", "topCenterMask" -> {
                             hasNativeMasks = true
                             val enabled = (parser.getAttributeValue(null, "enabled") ?: "true").trim().lowercase() == "true"
@@ -485,7 +506,7 @@ class ThemeManager private constructor(val context: Context) {
                         "configurations" -> inConfigurations = true
                         "configuration" -> {
                             inConfiguration = true
-                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""
+                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""; configOptionImages = ""
                         }
                         "id" -> if (inConfiguration) configId = parser.nextText().trim()
                         "label" -> if (inConfiguration) configLabel = parser.nextText().trim()
@@ -496,6 +517,8 @@ class ThemeManager private constructor(val context: Context) {
                         // Optional. Themes written before this existed simply omit it and
                         // land in the default "Geral" tab.
                         "group" -> if (inConfiguration) configGroup = parser.nextText().trim()
+                        // Optional preview picture per option; see ThemeConfig.optionImages.
+                        "optionImages" -> if (inConfiguration) configOptionImages = parser.nextText().trim()
                     }
                 } else if (eventType == XmlPullParser.END_TAG) {
                     when (tagName) {
@@ -505,7 +528,8 @@ class ThemeManager private constructor(val context: Context) {
                             inConfiguration = false
                             if (configId.isNotEmpty() && configStateVar.isNotEmpty()) {
                                 val opts = if (configOptions.isNotEmpty()) configOptions.split(",").map { it.trim() } else emptyList()
-                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup))
+                                val optImages = if (configOptionImages.isNotEmpty()) configOptionImages.split(",").map { it.trim() } else emptyList()
+                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup, optImages))
                             }
                         }
                     }
@@ -552,7 +576,8 @@ class ThemeManager private constructor(val context: Context) {
                 displayModes = displayModes,
                 background = background,
                 backgroundAbsolutePath = resolvedBackgroundAbs,
-                nativeMasks = nativeMasksConfig
+                nativeMasks = nativeMasksConfig,
+                turnByTurn = turnByTurn
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing theme.xml in $folderName", e)

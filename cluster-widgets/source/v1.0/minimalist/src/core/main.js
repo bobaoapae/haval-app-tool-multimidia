@@ -10,6 +10,8 @@ import { createMask } from './components/display/mask.js';
 import { createGraphScreen, graphList } from './components/graphs/graphs.js';
 import { createAjustesMenu } from './components/ajustesMenu.js';
 import { createInfoScreen } from './components/info/infoScreen.js';
+import { createCameraScreen } from './components/camera/cameraScreen.js';
+import { CAMERA_MENU_ID } from './components/camera/cameraLogic.js';
 import { div } from '../../../shared/utils/createElement.js';
 import { logger } from '../../../shared/utils/logger.js';
 import { initializeConstants } from '../utils/constants.js';
@@ -18,6 +20,7 @@ import { loadPrefIn, savePref } from '../../../shared/utils/preferences.js';
 import { bridge } from '../../../shared/bridge/ThemeBridgeAdapter.js';
 import { translateFriendlyValue, FRIENDLY_KEY_TO_CAN_KEY, KEYS, getLabel } from '../../../shared/car/carConstants.js';
 import { createGraphTelemetryHandler, getAdjustedSpeed } from '../../../shared/car/carDerivations.js';
+import { hostOwnsTurnByTurn } from '../../../shared/tbt/tbtOwner.js';
 
 const acFocusPreference = createAcFocusPreference(() => window.Android);
 let acFocusTouched = false;
@@ -97,11 +100,14 @@ let maskComponent = null;
 let menuWrapper = null;
 let dashboardCleanup = null;
 const screenCache = {};
+// Not in screenCache: a camera pinned to the centre stays whatever the menu shows.
+let cameraScreen = null;
 
 function isProjectionMapDisplayActive() {
     return get('projectionMirrorInDash') === true ||
         get('carPlayInDash') === true ||
         get('aaClusterInDash') === true ||
+        get('carPlayClusterInDash') === true ||
         get('projectionPreparingD3') === true;
 }
 
@@ -198,6 +204,48 @@ function getProjectionKeepSlugs() {
     return PROJECTION_CONTENT
         .filter((c) => chosen.includes(foldAccents(c.option)))
         .map((c) => c.slug);
+}
+
+// theme.xml combo "Nenhum, Carro, Texto, 4x4" -> class slug. Unknown values fall
+// back to the car drawing, the style every install had before the combo existed.
+const TRACTION_STYLES = { nenhum: 'none', carro: 'car', texto: 'text', '4x4': '4x4' };
+
+function getTractionStyle() {
+    const raw = get('tractionIconStyle');
+    return (typeof raw === 'string' && TRACTION_STYLES[raw.trim().toLowerCase()]) || 'car';
+}
+
+// tractionIconStyle replaced the show_traction_icon on/off switch. Someone who had
+// switched it off keeps it off, unless they have already picked a style.
+function migrateLegacyTractionSetting() {
+    if (bridge.getPreference('tractionIconStyle', '') !== '') return;
+    const legacy = bridge.getPreference('showTractionIcon', '');
+    if (legacy === 'false' || legacy === '0') setState('tractionIconStyle', 'Nenhum');
+}
+
+// regenIconStyle / rpmIconStyle replaced the show_regen_icon / show_rpm_icon on/off
+// switches the same way. Unknown values keep the look every install had before.
+const REGEN_STYLES = { nenhum: 'none', 'estático': 'static', estatico: 'static', 'dinâmico': 'dynamic', dinamico: 'dynamic' };
+const RPM_STYLES = { nenhum: 'none', 'dinâmico': 'dynamic', dinamico: 'dynamic' };
+
+function getRegenStyle() {
+    const raw = get('regenIconStyle');
+    return (typeof raw === 'string' && REGEN_STYLES[raw.trim().toLowerCase()]) || 'static';
+}
+
+function getRpmStyle() {
+    const raw = get('rpmIconStyle');
+    return (typeof raw === 'string' && RPM_STYLES[raw.trim().toLowerCase()]) || 'dynamic';
+}
+
+function migrateLegacyIconSwitches() {
+    const isOff = (v) => v === 'false' || v === '0';
+    if (bridge.getPreference('regenIconStyle', '') === '' && isOff(bridge.getPreference('showRegenIcon', ''))) {
+        setState('regenIconStyle', 'Nenhum');
+    }
+    if (bridge.getPreference('rpmIconStyle', '') === '' && isOff(bridge.getPreference('showRpmIcon', ''))) {
+        setState('rpmIconStyle', 'Nenhum');
+    }
 }
 
 // One-shot, read-only migration off the retired hide_bottom_bar + do_not_hide_bars_on
@@ -340,6 +388,19 @@ function initializeLayout() {
         console.error('[Error] Failed to initialize dashboard info: ', e);
     }
 
+    // After the cached screens, so its texts sit above them.
+    try {
+        if (menuItems.some((item) => item.id === CAMERA_MENU_ID)) {
+            cameraScreen = createCameraScreen(getBarInsets);
+            maskComponent?.background.appendChild(cameraScreen.backdrop);
+            appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.element);
+            menuWrapper?.appendChild(cameraScreen.menu);
+            appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.compact);
+        }
+    } catch (e) {
+        console.error('[Error] Failed to create camera screen:', e);
+    }
+
     // Side no-app discs removed — mask-panel L/R gradients cover that role
     logger.leave('initializeLayout');
 }
@@ -373,6 +434,9 @@ function render() {
             !c.startsWith('keep-') &&
             c !== 'hide-regen-icon' &&
             c !== 'hide-rpm-icon' &&
+            c !== 'regen-style-dynamic' &&
+            c !== 'hide-traction-icon' &&
+            !c.startsWith('traction-style-') &&
             c !== 'nav-mask-reduced' &&
             c !== 'nav-mask-clean' &&
             c !== 'nav-mask-default' &&
@@ -431,14 +495,20 @@ function render() {
             classes.push('projecting');
             getProjectionKeepSlugs().forEach((slug) => classes.push('keep-' + slug));
         }
-        if (get('showRegenIcon') === false) {
+        const regenStyle = getRegenStyle();
+        if (regenStyle === 'none') {
             classes.push('hide-regen-icon');
+        } else if (regenStyle === 'dynamic') {
+            classes.push('regen-style-dynamic');
         }
-        if (get('showRpmIcon') === false) {
+        if (getRpmStyle() === 'none') {
             classes.push('hide-rpm-icon');
         }
-        if (get('showTractionIcon') === false) {
+        const tractionStyle = getTractionStyle();
+        if (tractionStyle === 'none') {
             classes.push('hide-traction-icon');
+        } else {
+            classes.push('traction-style-' + tractionStyle);
         }
         const isProjActive = isProjectionMapDisplayActive();
         const appInDashVal = get('appInDash');
@@ -530,9 +600,8 @@ function render() {
     logger.leave('render');
 }
 
-function updateAppDimensions() {
-    const effectiveMaskMode = getEffectiveMaskMode();
-
+// The strips the theme's bars take from apps, the map and the camera.
+function getBarInsets() {
     // Vertical insets must match the real mask geometry in night.style.css:
     // .mask-top-bar is 95px and .mask-bottom-bar is 60px. The old flat 62/62
     // left the app 33px under the top bar and 2px past the bottom one.
@@ -541,8 +610,15 @@ function updateAppDimensions() {
 
     // A hidden bar hands its strip back to the app, notch or not — the notch is drawn
     // over the app rather than reserving space, so hiding a bar actually buys room.
-    const topInset = isTopBarVisible() ? TOP_MASK : 0;
-    const bottomInset = isBottomBarVisible() ? BOTTOM_MASK : 0;
+    return {
+        top: isTopBarVisible() ? TOP_MASK : 0,
+        bottom: isBottomBarVisible() ? BOTTOM_MASK : 0
+    };
+}
+
+function updateAppDimensions() {
+    const effectiveMaskMode = getEffectiveMaskMode();
+    const { top: topInset, bottom: bottomInset } = getBarInsets();
 
     let x = 0;
     let y = topInset;
@@ -622,9 +698,9 @@ subscribe('clusterEnabled', render);
 // Both bars can resolve to "visible only with/without projection", so anything that
 // changes what is on the cluster has to re-run the visibility check.
 subscribe('mapInDash', render);
-subscribe('showRegenIcon', render);
-subscribe('showRpmIcon', render);
-subscribe('showTractionIcon', render);
+subscribe('regenIconStyle', render);
+subscribe('rpmIconStyle', render);
+subscribe('tractionIconStyle', render);
 render();
 
 
@@ -878,6 +954,10 @@ function handleMainMenuKey(keyName) {
             setState('focusedMenuItem', menuIds[(idx + 1) % menuIds.length]);
         } else if (keyName === 'ENTER') {
             if (focused === 'option_info') return; // Informações is view-only
+            if (focused === CAMERA_MENU_ID) {
+                cameraScreen?.openConfig();
+                return;
+            }
             setState('menuFocusArea', 'sub');
             if (focused === 'option_ajustes') {
                 setState('focusedAjustesItem', 'ajuste_driving');
@@ -915,6 +995,8 @@ function handleMainMenuKey(keyName) {
                 toggleHevReserveIfInHev();
             }
         }
+    } else if (focused === CAMERA_MENU_ID) {
+        cameraScreen?.handleConfigKey(keyName);
     } else if (focused === 'option_7') {
         // Gráficos: cycle the visible graph (pure UI state)
         if (!GRAPH_NAV_IDS.length) return;
@@ -1021,6 +1103,8 @@ function handleSteeringWheelKey(keyName) {
                 return;
             }
             if (screen === 'main_menu' && get('menuFocusArea') === 'sub') {
+                // The camera's "Avançado" popup steps back to its main list first.
+                if (get('focusedMenuItem') === CAMERA_MENU_ID && cameraScreen?.handleBack()) return;
                 setState('menuFocusArea', 'main');
             } else if (screen !== 'main_menu' && screen !== 'aircon') {
                 setState('screen', 'main_menu');
@@ -1035,6 +1119,13 @@ function handleSteeringWheelKey(keyName) {
         }
     } catch (e) {
         console.error('[Error] Bridge onKeyEvent failed:', e);
+    } finally {
+        // Each key reaches this handler twice (window.onKeyEvent and bridge.subscribeKeys, a
+        // few microseconds apart). The debounce above absorbs the copy, but only if the first
+        // call finished inside KEY_DEBOUNCE_MS: a key that does heavy work (camera position
+        // redraws the side shade) took longer, the copy got through and undid the change. So
+        // the window also starts when handling ends.
+        lastKeyTimeMs = Date.now();
     }
 }
 window.onKeyEvent = handleSteeringWheelKey;
@@ -1193,21 +1284,22 @@ async function initMinimalistBridge() {
     bindSetting('bottomBarNotch', true);
 
     bindSetting('projectionKeepVisible', 'Gauges, Hora, Marcha, HEV, Regen');
-    bindSetting('showRegenIcon', true);
-    bindSetting('showRpmIcon', true);
-    bindSetting('showTractionIcon', true);
+    bindSetting('regenIconStyle', 'Estático');
+    bindSetting('rpmIconStyle', 'Dinâmico');
+    bindSetting('tractionIconStyle', 'Carro');
     bindSetting('navigationDisplayMode', 'Clean');
-    // The turn-by-turn card (owner, 2026-10-25); the app has its own switch for every theme too.
-    bindSetting('showNavigationCard', true);
     bindSetting('appDisplayMode', 'Reduzido');
     bindSetting('display', 'Normal');
 
     migrateLegacyBarSettings();
+    migrateLegacyTractionSetting();
+    migrateLegacyIconSwitches();
     render();
 
     subscribe('carPlayInDash', render);
     subscribe('projectionMirrorInDash', render);
     subscribe('aaClusterInDash', render);
+    subscribe('carPlayClusterInDash', render);
     subscribe('projectionPreparingD3', render);
     subscribe('appInDash', render);
     subscribe('clusterBackground', render);
@@ -1227,13 +1319,36 @@ async function initMinimalistBridge() {
         }
     }
 
+    function setCarPlayClusterMapEnabled(enabled) {
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === 'function') {
+            window.Android.setCarPlayClusterMapEnabled(enabled);
+        }
+    }
+
+    // A camera set to cover the map ("Sobrepor mapa") means the map is not asked for.
+    const mapAllowed = () => !cameraScreen?.blocksMap();
+
     let lastAaSession = null;
     function handleAndroidAutoSession(value) {
         const normalized = String(value || '').trim().toLowerCase();
         if (normalized === lastAaSession) return;
         lastAaSession = normalized;
-        setAaClusterMapEnabled(normalized === 'active');
+        setAaClusterMapEnabled(normalized === 'active' && mapAllowed());
     }
+
+    // Same request for CarPlay: the host answers with control('carPlayClusterInDash', ...).
+    let lastCarPlaySession = null;
+    function handleCarPlaySession(value) {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === lastCarPlaySession) return;
+        lastCarPlaySession = normalized;
+        setCarPlayClusterMapEnabled(normalized === 'active' && mapAllowed());
+    }
+
+    cameraScreen?.onMapBlockChange((blocked) => {
+        if (lastAaSession === 'active') setAaClusterMapEnabled(!blocked);
+        if (lastCarPlaySession === 'active') setCarPlayClusterMapEnabled(!blocked);
+    });
 
     function parseNavigationDirections(raw) {
         if (raw == null || raw === '') return { active: false };
@@ -1245,11 +1360,18 @@ async function initMinimalistBridge() {
         }
     }
 
+    // Impulse draws the turn-by-turn card when it can (theme.xml <TurnByTurn owner="host"/>,
+    // bridge 1.0.3): this theme then has no card, so it neither needs nor seeds those keys.
+    const hostTurnByTurn = hostOwnsTurnByTurn(window.Android);
     bridge.subscribe(
-        [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
+        hostTurnByTurn
+            ? [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION]
+            : [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
         (key, value) => {
             if (key === KEYS.APP_ANDROID_AUTO_SESSION) {
                 handleAndroidAutoSession(value);
+            } else if (key === KEYS.APP_CARPLAY_SESSION) {
+                handleCarPlaySession(value);
             } else if (key === KEYS.APP_NAVIGATION_DIRECTIONS) {
                 setState('navigationDirections', parseNavigationDirections(value));
             } else if (key === KEYS.APP_NAVIGATION_RADAR) {
@@ -1259,8 +1381,22 @@ async function initMinimalistBridge() {
         }
     );
     handleAndroidAutoSession(bridge.getCarData(KEYS.APP_ANDROID_AUTO_SESSION));
-    setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
-    setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    handleCarPlaySession(bridge.getCarData(KEYS.APP_CARPLAY_SESSION));
+    if (!hostTurnByTurn) {
+        setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+        setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    }
+
+    // The camera's compact turn-by-turn line (Turn-by-turn = Compacto) needs the directions. A theme
+    // that draws its own card has them already; with the host's card they are asked for only
+    // when that choice is first used, so nobody else pays for a feed it does not show.
+    cameraScreen?.onDirectionsWanted(() => {
+        if (!hostTurnByTurn) return;
+        bridge.subscribe([KEYS.APP_NAVIGATION_DIRECTIONS], (key, value) => {
+            setState('navigationDirections', parseNavigationDirections(value));
+        });
+        setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+    });
 
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches
     // the car even before card-entry control() or a subscribe echo arrives.
@@ -1275,6 +1411,7 @@ window.cleanup = function () {
     window.removeEventListener('cluster-ac-focus-bridge-ready', rehydrateMockAcFocus);
     try {
         logger.enter('window.cleanup');
+        cameraScreen?.cleanup();
         if (currentComponent && currentComponent.cleanup) {
             currentComponent.cleanup();
         }

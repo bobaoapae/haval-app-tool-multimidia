@@ -27,6 +27,16 @@ class AaClusterStallPolicyTest {
     }
 
     @Test
+    fun droppedStreamRetriesBackOffToAMinute() {
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(0) == 5_000L)
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(1) == 10_000L)
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(3) == 40_000L)
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(4) == 60_000L)
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(1_000) == 60_000L)
+        assertTrue(AaClusterStallPolicy.dropRetryDelayMs(-1) == 5_000L)
+    }
+
+    @Test
     fun restartsAreBackedOff() {
         assertFalse(
             AaClusterStallPolicy.shouldRestart(

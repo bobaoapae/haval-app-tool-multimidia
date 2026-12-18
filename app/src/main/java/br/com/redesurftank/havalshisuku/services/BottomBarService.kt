@@ -49,12 +49,14 @@ import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.managers.UsbMediaInfoReader
 import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.models.EngineState
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarContent
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarMenus
 import br.com.redesurftank.havalshisuku.ui.components.isAndroidAutoShownOnMainDisplay
 import br.com.redesurftank.havalshisuku.ui.components.resolveBottomBarTouchableLeftPx
 import br.com.redesurftank.havalshisuku.ui.theme.HavalShisukuTheme
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 import com.beantechs.mediacenter.core_common.data.MediaInfo
 import com.google.gson.Gson
@@ -231,7 +233,6 @@ class BottomBarService : LifecycleService() {
                     // "com.beantechs.mediacenter"
                     )
 
-    private val BOTTOM_BAR_BASE_HEIGHT_DP = 60f
     private val REFERENCE_OVERSCAN = 20
     private val MAX_HOLD_CORRECTIONS = 4
     private val HOLD_SETTLE_MS = 250L
@@ -265,14 +266,37 @@ class BottomBarService : LifecycleService() {
     private val holdPending = java.util.WeakHashMap<android.view.View, Boolean>()
 
     /**
-     * Whether starting a projection on the cluster (display 1/3) should bring the Impulse Drive
-     * dashboard up on the main display. Read live rather than cached, so toggling it in settings takes
-     * effect without restarting the service.
+     * Whether starting a projection on the cluster (display 1/3) should bring a service up on the
+     * main display ("Iniciar serviço na projeção no cluster"; which one is
+     * CLUSTER_PROJECTION_START_ACTION). Read live rather than cached, so toggling it in settings
+     * takes effect without restarting the service.
      */
     private fun isClusterProjectionDashboardEnabled(): Boolean =
             br.com.redesurftank.App.getDeviceProtectedContext()
                     .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
                     .getBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, false)
+
+    /**
+     * Package "Iniciar serviço na projeção no cluster" starts, or null for the Impulse Drive
+     * dashboard (the default, and the only behaviour before the choice existed).
+     */
+    private fun clusterProjectionStartPackage(): String? {
+        val prefs = br.com.redesurftank.App.getDeviceProtectedContext()
+                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+        val customPackage = prefs.getString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, "")
+        val action = BottomBarState.SwipeUpAction.effective(
+                prefs.getString(
+                        SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key,
+                        BottomBarState.SwipeUpAction.DASHBOARD.key
+                ),
+                customPackage
+        )
+        return BottomBarState.SwipeUpAction.packageFor(
+                action,
+                customPackage,
+                BottomBarState.SwipeUpAction.isImpulseHomeInstalled(packageManager)
+        )
+    }
 
     private var leftNavPaneRehideJob: Job? = null
 
@@ -539,8 +563,13 @@ class BottomBarService : LifecycleService() {
         BottomBarState.barVersion =
                 prefs.getString(
                         SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                        BottomBarState.BarVersion.OLD.key
-                ) ?: BottomBarState.BarVersion.OLD.key
+                        BottomBarState.BarVersion.NEW.key
+                ) ?: BottomBarState.BarVersion.NEW.key
+        BottomBarState.barSize =
+                prefs.getString(
+                        SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                        BottomBarState.BarSize.NORMAL.key
+                ) ?: BottomBarState.BarSize.NORMAL.key
         BottomBarState.isProjectionShortcutEnabled =
                 prefs.getBoolean(
                         SharedPreferencesKeys.BOTTOM_BAR_SHOW_PROJECTION_SHORTCUT.key,
@@ -553,12 +582,14 @@ class BottomBarService : LifecycleService() {
         // Initial check for Frida status
         updateFridaStatus(prefs)
 
+        startOverscanPowerMonitoring() // before showBottomBar: it already writes overscan
         showBottomBar()
         startLeftNavPaneWatcher()
         scheduleLeftNavPaneCheck("start")
         observeMenuState()
         observeDashboardActivityState()
         observeVisibility()
+        observeBarHeight()
         observeMediaButtonOwnership()
         observeAutoHide()
         observeResourceOverlay()
@@ -1009,8 +1040,13 @@ class BottomBarService : LifecycleService() {
                                     BottomBarState.barVersion =
                                             prefs.getString(
                                                     SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                                                    BottomBarState.BarVersion.OLD.key
-                                            ) ?: BottomBarState.BarVersion.OLD.key
+                                                    BottomBarState.BarVersion.NEW.key
+                                            ) ?: BottomBarState.BarVersion.NEW.key
+                                    BottomBarState.barSize =
+                                            prefs.getString(
+                                                    SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                                                    BottomBarState.BarSize.NORMAL.key
+                                            ) ?: BottomBarState.BarSize.NORMAL.key
                                     BottomBarState.isProjectionShortcutEnabled =
                                             prefs.getBoolean(
                                                     SharedPreferencesKeys.BOTTOM_BAR_SHOW_PROJECTION_SHORTCUT.key,
@@ -3642,11 +3678,12 @@ class BottomBarService : LifecycleService() {
             return
         }
 
-        val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-        val multiplier = if (isRestored) 3.0f else 1.0f
-
+        val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+        )
         val overscanValueRaw = settings.overscan
-        val overscanValuePx = (overscanValueRaw.toFloat() * density * multiplier).toInt()
+        val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
 
         Log.w(
@@ -3655,7 +3692,7 @@ class BottomBarService : LifecycleService() {
         )
 
         lifecycleScope.launch(Dispatchers.IO) {
-            ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$overscanValuePx"))
+            writeOverscan(overscanValuePx)
             withContext(Dispatchers.Main) {
                 // Apply custom yOffset relative to the logical bottom (where y=0 is the edge)
                 lp.y = yOffsetPx
@@ -3716,6 +3753,91 @@ class BottomBarService : LifecycleService() {
                 kotlinx.coroutines.delay(1000)
                 composeView?.requestLayout()
                 menuComposeView?.requestLayout()
+            }
+        }
+    }
+
+    private fun standardBarHeightPx(): Int =
+            (BottomBarGeometry.STANDARD_HEIGHT_DP * resources.displayMetrics.density).toInt()
+
+    private fun barHeightPx(): Int =
+            (BottomBarState.barHeightDp * resources.displayMetrics.density).toInt()
+
+    private fun effectiveOverscanPx(storedDp: Int, restored: Boolean): Int =
+            (BottomBarGeometry.effectiveOverscanDp(storedDp, BottomBarState.barHeightDp, restored) *
+                            resources.displayMetrics.density)
+                    .toInt()
+
+    private val overscanLock = Any()
+    @Volatile private var mainScreenOff = false
+    private var overscanPowerListener: IDataChanged? = null
+
+    /**
+     * Android saves `wm overscan` across reboots, so leaving it set at power-off insets the next boot
+     * before this bar exists. It is 0 while the car's main screen is off (same signal that hides the
+     * cluster, see MainScreenGate). Locked so a write already queued cannot land after the reset.
+     */
+    private fun writeOverscan(bottomPx: Int) {
+        synchronized(overscanLock) {
+            val applied = if (mainScreenOff) 0 else bottomPx
+            ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$applied"))
+        }
+    }
+
+    private fun currentOverscanPx(): Int {
+        if (!BottomBarState.isVisible) return 0
+        val storedDp =
+                currentAppSettings?.overscan
+                        ?: br.com.redesurftank.App.getDeviceProtectedContext()
+                                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                                .getInt(
+                                        SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
+                                        REFERENCE_OVERSCAN
+                                )
+        val restored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
+        )
+        return effectiveOverscanPx(storedDp, restored)
+    }
+
+    private fun startOverscanPowerMonitoring() {
+        val serviceManager = ServiceManager.getInstance()
+        mainScreenOff = !serviceManager.isMainScreenOn // unknown reads as on
+        overscanPowerListener =
+                object : IDataChanged {
+                    override fun onDataChanged(key: String, value: String?) {
+                        if (key != CarConstants.CAR_BASIC_ENGINE_STATE.getValue()) return
+                        val off = !EngineState.isMainScreenOn(value)
+                        if (off == mainScreenOff) return
+                        mainScreenOff = off
+                        br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger.log(
+                                "bottom_bar_overscan_power",
+                                mapOf("screenOn" to !off, "engineState" to value)
+                        )
+                        lifecycleScope.launch(Dispatchers.IO) { writeOverscan(currentOverscanPx()) }
+                    }
+                }
+                        .also { serviceManager.addDataChangedListener(it) }
+    }
+
+    /** Applies a bar size (or version) change live: window, overscan and the apps fitted to the bar. */
+    private fun observeBarHeight() {
+        lifecycleScope.launch {
+            var appliedDp = BottomBarState.barHeightDp // showBottomBar already used this one
+            snapshotFlow { BottomBarState.barHeightDp }.collectLatest { heightDp ->
+                if (heightDp == appliedDp) return@collectLatest
+                appliedDp = heightDp
+                Log.w("BottomBarService", "[BAR_SIZE] height=${heightDp}dp")
+                updateBarVisibility(BottomBarState.isVisible)
+                composeView?.requestLayout()
+                menuComposeView?.requestLayout()
+                if (!BottomBarState.isVisible) return@collectLatest
+                delay(300)
+                br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+                        .reapplyDisplay0BoundsForOverscanAsync()
+                br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+                        .fitAndroidAutoAboveBottomBarAsync("bar_size")
             }
         }
     }
@@ -3824,6 +3946,25 @@ class BottomBarService : LifecycleService() {
             )
             return
         }
+        val packageToLaunch = clusterProjectionStartPackage()
+        if (packageToLaunch != null) {
+            dashboardProjectionRestoreJob?.cancel()
+            dashboardProjectionRestoreJob =
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        delay(PROJECTION_D3_DASHBOARD_RESTORE_DELAY_MS)
+                        Log.w(
+                                "BottomBarService",
+                                "[$reason] Starting $packageToLaunch on the main display after projection on the cluster"
+                        )
+                        BottomBarState.isDashboardExpanded = false
+                        BottomBarState.selectedPackage = packageToLaunch
+                        br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.launchAnyAppDetached(
+                                this@BottomBarService,
+                                packageToLaunch
+                        )
+                    }
+            return
+        }
         if (!shouldAutoOpenDashboardAfterProjectionHandoffForTest(
                         isVisible = BottomBarState.isVisible,
                         isDashboardExpanded = BottomBarState.isDashboardExpanded
@@ -3891,7 +4032,7 @@ class BottomBarService : LifecycleService() {
         val density = resources.displayMetrics.density
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val overscanCmd: Array<String>
+            val overscanBottomPx: Int
             if (visible) {
                 val settings =
                         currentAppSettings
@@ -3912,18 +4053,18 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val isRestored =
+                val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                        lastPackage,
                         lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-                val multiplier = if (isRestored) 3.0f else 1.0f
-
-                val overscanValuePx = (settings.overscan.toFloat() * density * multiplier).toInt()
+                )
+                val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
                 withContext(Dispatchers.Main) {
-                    lp.height = (60 * density).toInt()
+                    lp.height = barHeightPx()
                     lp.y = 0
                 }
-                overscanCmd = arrayOf("wm", "overscan", "0,0,0,$overscanValuePx")
+                overscanBottomPx = overscanValuePx
             } else {
                 withContext(Dispatchers.Main) {
                     BottomBarState.isDashboardExpanded = false
@@ -3934,15 +4075,16 @@ class BottomBarService : LifecycleService() {
                     BottomBarState.activeSliderType = null
                     BottomBarState.activeSwipeHud = null
                 }
-                // Trigger zone - keep 40dp (20dp on screen) area touchable
+                // Trigger zone - keep 40dp (20dp on screen) area touchable. Always the standard
+                // height: a large bar must not widen the strip it keeps while hidden.
                 withContext(Dispatchers.Main) {
-                    lp.height = (60 * density).toInt()
+                    lp.height = standardBarHeightPx()
                     lp.y = -(20 * density).toInt()
                 }
-                overscanCmd = arrayOf("wm", "overscan", "0,0,0,0")
+                overscanBottomPx = 0
             }
 
-            ShizukuUtils.runCommandAndGetOutput(overscanCmd)
+            writeOverscan(overscanBottomPx)
 
             withContext(Dispatchers.Main) {
                 try {
@@ -4030,7 +4172,7 @@ class BottomBarService : LifecycleService() {
                         .also { it.setupForService() }
 
         val density = resources.displayMetrics.density
-        val barHeight = (BOTTOM_BAR_BASE_HEIGHT_DP * density).toInt()
+        val barHeight = barHeightPx()
 
         val layoutType =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -4155,7 +4297,7 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val overscanValuePx = (settings.overscan * density).toInt()
+                val overscanValuePx = effectiveOverscanPx(settings.overscan, restored = false)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
                 val lp = params
@@ -4163,11 +4305,7 @@ class BottomBarService : LifecycleService() {
                     lp.y = yOffsetPx
                 }
 
-                lifecycleScope.launch(Dispatchers.IO) {
-                    ShizukuUtils.runCommandAndGetOutput(
-                            arrayOf("wm", "overscan", "0,0,0,$overscanValuePx")
-                    )
-                }
+                lifecycleScope.launch(Dispatchers.IO) { writeOverscan(overscanValuePx) }
             } catch (e: Exception) {
                 Log.e("BottomBarService", "Error adding views", e)
                 stopSelf()
@@ -4242,7 +4380,7 @@ class BottomBarService : LifecycleService() {
                                     val screenHeight = displayMetrics.heightPixels
                                     val btnHeightPx = (60 * density).toInt()
                                     val btnWidthPx = (340 * density).toInt()
-                                    val barHeightPx = (60 * density).toInt()
+                                    val barHeightPx = barHeightPx()
                                     val centerX = if (BottomBarState.projectionSlotCenterX > 0f) {
                                         BottomBarState.projectionSlotCenterX.toInt()
                                     } else {
@@ -4260,11 +4398,13 @@ class BottomBarService : LifecycleService() {
                                         "TouchRegion[BAR] empty while dashboard is expanded"
                                 )
                             } else {
-                                // Bar window is 60dp tall
-                                val windowHeight = (60 * density).toInt()
+                                // Bar window: the configured height, or the standard one while hidden
+                                val windowHeight =
+                                        if (BottomBarState.isVisible) barHeightPx()
+                                        else standardBarHeightPx()
                                 val topHandleHeight = (15 * density).toInt()
                                 val hiddenTriggerHeight = (40 * density).toInt()
-                                val visibleBarTouchHeight = (80 * density).toInt()
+                                val visibleBarTouchHeight = windowHeight + (20 * density).toInt()
 
                                 Log.d(
                                         "BottomBarService",
@@ -4292,7 +4432,7 @@ class BottomBarService : LifecycleService() {
                                         )
 
                                 if (BottomBarState.isVisible) {
-                                    // Main Bar touchable area - full width, bottom 80dp
+                                    // Main Bar touchable area - full width, bar height + 20dp
                                     region.union(
                                             Rect(
                                                     left,
@@ -4389,6 +4529,8 @@ class BottomBarService : LifecycleService() {
         nativeMediaStateListener = null
         audioMuteStateListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         audioMuteStateListener = null
+        overscanPowerListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
+        overscanPowerListener = null
         hideResourceOverlay()
         if (instance === this) {
             instance = null
@@ -4675,7 +4817,7 @@ class BottomBarService : LifecycleService() {
         fun occupiedHeightPx(): Int {
             val service = instance ?: return 0
             if (!BottomBarState.isVisible) return 0
-            return (service.BOTTOM_BAR_BASE_HEIGHT_DP * service.resources.displayMetrics.density).toInt()
+            return service.barHeightPx()
         }
 
         fun requestBarRestoreAfterExternalFocus(packageName: String?, reason: String) {
@@ -4684,6 +4826,16 @@ class BottomBarService : LifecycleService() {
         }
 
         fun requestDashboardRestoreAfterProjectionHandoff(reason: String) {
+            instance?.restoreDashboardAfterProjectionHandoff(reason)
+        }
+
+        /**
+         * The AA or CarPlay map started streaming on the cluster. Same action as the app being
+         * moved to D3, but once per trip and source ([ClusterServiceStartLatch]): the map can
+         * hide and show again within a trip.
+         */
+        fun requestServiceStartForClusterMap(source: String, reason: String) {
+            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.claim(source)) return
             instance?.restoreDashboardAfterProjectionHandoff(reason)
         }
 

@@ -35,7 +35,11 @@ object AndroidAutoNavigationMonitor {
 
     private const val TRANSACTION_ADD_LINK_CALLBACK = 1
     private const val TRANSACTION_REMOVE_LINK_CALLBACK = 2
+    private const val TRANSACTION_ON_STATUS_CHANGED = 1
+    private const val TRANSACTION_ON_REQUEST_VIDEO_FOCUS = 2
     private const val TRANSACTION_ON_NAVIGATION_FOCUS_CHANGED = 3
+    private const val TRANSACTION_NOTIFY_WIFI_CONNECT_ERROR = 14
+    private const val TRANSACTION_ON_VIDEO_FOCUS_STATUS_CHANGED = 15
     private const val TRANSACTION_ON_NOTIFY_NAVIGATION_STATE = 7
     private const val TRANSACTION_ON_NOTIFY_NEXT_TURN = 8
     private const val TRANSACTION_ON_NOTIFY_NEXT_TURN_DISTANCE = 9
@@ -78,6 +82,7 @@ object AndroidAutoNavigationMonitor {
     private val deathRecipient =
         IBinder.DeathRecipient {
             Log.w(TAG, "Projection service binder died; will rebind")
+            AndroidAutoLinkTrace.binding("binder_died")
             synchronized(lock) {
                 serviceBinder = null
                 bound = false
@@ -102,6 +107,7 @@ object AndroidAutoNavigationMonitor {
                     serviceBinder = null
                     bound = false
                 }
+                AndroidAutoLinkTrace.binding("service_disconnected")
                 clearNavigation("service disconnected")
                 scheduleRetry()
             }
@@ -154,8 +160,10 @@ object AndroidAutoNavigationMonitor {
             data.writeStrongBinder(callback)
             val ok = binder.transact(TRANSACTION_ADD_LINK_CALLBACK, data, reply, 0)
             Log.w(TAG, "Registered navigation LinkCallback ok=$ok")
+            AndroidAutoLinkTrace.binding(if (ok) "registered" else "register_refused")
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to register navigation LinkCallback", t)
+            AndroidAutoLinkTrace.binding("register_failed")
             scheduleRetry()
         } finally {
             reply.recycle()
@@ -357,6 +365,32 @@ object AndroidAutoNavigationMonitor {
         }
     }
 
+    /**
+     * onStatusChanged(IfDeviceMirrorDevice, status, error): the device parcelable carries USB and
+     * Bluetooth parcelables, so only its first two ints (mCurrentMode, mStatus) are read; status
+     * and error are the parcel's last two ints (written right after the device).
+     */
+    private fun readStatusChanged(data: Parcel) {
+        val start = data.dataPosition()
+        var deviceMode: Int? = null
+        var deviceStatus: Int? = null
+        if (data.readInt() != 0) {
+            deviceMode = data.readInt()
+            deviceStatus = data.readInt()
+        }
+        val end = data.dataSize() - 8
+        if (end < start) return
+        data.setDataPosition(end)
+        val status = data.readInt()
+        val error = data.readInt()
+        Log.w(
+            TAG,
+            "onStatusChanged status=${AndroidAutoLinkTrace.statusName(status)} " +
+                "error=${AndroidAutoLinkTrace.errorName(error)} mode=$deviceMode device=$deviceStatus"
+        )
+        AndroidAutoLinkTrace.linkStatus(status, error, deviceMode, deviceStatus)
+    }
+
     private class LinkCallbackBinder : Binder() {
         private val localInterface =
             object : IInterface {
@@ -427,7 +461,36 @@ object AndroidAutoNavigationMonitor {
                 }
                 TRANSACTION_ON_NAVIGATION_FOCUS_CHANGED -> {
                     data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
-                    Log.w(TAG, "onNavigationFocusChanged focused=${data.readInt() != 0}")
+                    val focused = data.readInt() != 0
+                    Log.w(TAG, "onNavigationFocusChanged focused=$focused")
+                    AndroidAutoLinkTrace.value("aa_nav_focus", "focused", focused)
+                    true
+                }
+                TRANSACTION_ON_STATUS_CHANGED -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    readStatusChanged(data)
+                    true
+                }
+                TRANSACTION_ON_REQUEST_VIDEO_FOCUS -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    val value = data.readInt()
+                    Log.w(TAG, "onRequestVideoFocus value=$value")
+                    AndroidAutoLinkTrace.value("aa_video_focus_request", "value", value)
+                    true
+                }
+                TRANSACTION_ON_VIDEO_FOCUS_STATUS_CHANGED -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    val value = data.readInt()
+                    Log.w(TAG, "onVideoFocusStatusChanged value=$value")
+                    AndroidAutoLinkTrace.value("aa_video_focus", "value", value)
+                    true
+                }
+                TRANSACTION_NOTIFY_WIFI_CONNECT_ERROR -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    val code = data.readInt()
+                    val message = data.readString()?.take(120)
+                    Log.w(TAG, "notifyWifiConnectErrorMessage code=$code message=$message")
+                    AndroidAutoLinkTrace.value("aa_wifi_error", "code", "$code $message")
                     true
                 }
                 else -> {

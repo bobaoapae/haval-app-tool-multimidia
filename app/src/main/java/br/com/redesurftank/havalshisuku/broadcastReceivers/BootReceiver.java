@@ -20,6 +20,9 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
+        // A process started early (EarlyStartListenerService) only ran the AA mount; the rest of
+        // the start-up runs now, at the same point it always did. No-op once it has run.
+        br.com.redesurftank.App.runDeferredStartup("boot_receiver_" + action);
         if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) {
             Log.w(TAG, "Locked boot completed received; waiting for full boot before starting service.");
             return;

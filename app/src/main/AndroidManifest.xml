@@ -103,6 +103,24 @@
                 <action android:name="br.com.redesurftank.havalshisuku.ACTION_START_SERVICE" />
             </intent-filter>
         </service>
+        <!-- Streams (camera, AA map) and root actions for registered client apps, so Impulse is the
+             only app holding Shizuku. Exported because clients are other packages; every call that
+             grants anything checks the caller (ImpulseHubService.authorize), so binding alone grants
+             nothing. -->
+        <service
+            android:name=".streams.ImpulseHubService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="br.com.redesurftank.havalshisuku.ACTION_IMPULSE_HUB" />
+            </intent-filter>
+            <!-- StreamProtocol.API_VERSION, readable by clients WITHOUT binding (resolveService +
+                 GET_META_DATA), so an older Impulse can be told apart before anything is asked of
+                 it. Kept equal to API_VERSION by StreamProtocolManifestTest. -->
+            <meta-data
+                android:name="impulse.hub.api"
+                android:value="1" />
+        </service>
         <!-- The H6 3D viewer binds here to own the A/C popup: while it holds the lease the OEM
              climate app is kept disabled. Exported because the viewer is another package; the
              lease itself is granted only to a caller that proves its identity with a PendingIntent
@@ -124,6 +142,14 @@
                 <action android:name="br.com.redesurftank.havalshisuku.services.FridaTakeActionService" />
             </intent-filter>
         </service>
+        <service
+            android:name=".services.CarPlayClusterBridgeService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="br.com.redesurftank.havalshisuku.CARPLAY_CLUSTER_BRIDGE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".services.BottomBarService"
@@ -139,6 +165,21 @@
             android:name=".services.BottomBarNotificationListenerService"
             android:enabled="true"
             android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- No-op listener, directBootAware: the system binds it at system ready, which starts
+             the process ~5 s before the boot broadcast, so App.attachBaseContext mounts the AA
+             patches before Android Auto starts. Impulse enables it itself (EarlyStartListenerService). -->
+        <service
+            android:name=".services.EarlyStartListenerService"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Impulse (boot)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -169,6 +210,19 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".broadcastReceivers.CarPlayBridgeBootstrapReceiver"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="br.com.redesurftank.havalshisuku.CONFIGURE_CARPLAY_BRIDGE" />
             </intent-filter>
         </receiver>
         <receiver
@@ -288,6 +342,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver
+            android:name=".services.KeyWarningAcknowledgementReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

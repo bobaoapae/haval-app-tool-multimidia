@@ -1,7 +1,7 @@
 <theme>
     <name>Default</name>
     <description>Tema principal com o novo design Sport e suporte completo a telemetria descentralizada.</description>
-    <version>1.4.49</version>
+    <version>1.4.55</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>index.html</mainFile>
     <decentralized>true</decentralized>
@@ -34,6 +34,13 @@
         <DisplayMode name="Clean" x="0" y="0" width="1920" height="720"/>
         <DisplayMode name="Mapa" x="0" y="0" width="1920" height="720"/>
     </DisplayModes>
+
+    <!--
+      Impulse draws the turn-by-turn card on this theme (docs/architecture/tbt-host-card.md):
+      x = card centre, y = card top, in the 1920x720 cluster. The driver can move, resize and
+      restyle it in Telas. On an app older than bridge 1.0.3 the theme draws its own card.
+    -->
+    <TurnByTurn owner="host" x="960" y="80"/>
 
 
     <!--
@@ -138,14 +145,6 @@
             <options>Normal, Reduzido, Clean, Mapa</options>
             <default>Mapa</default>
             <stateVariable>navigationDisplayMode</stateVariable>
-            <group>Exibição</group>
-        </configuration>
-        <configuration>
-            <id>show_navigation_card</id>
-            <label>Exibir Card de Navegação</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showNavigationCard</stateVariable>
             <group>Exibição</group>
         </configuration>
         <configuration>

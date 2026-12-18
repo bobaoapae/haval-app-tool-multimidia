@@ -3249,6 +3249,39 @@ canvas.graph-chart {
   z-index: 1000;
 }
 
+/* WARN alternates with "PRESS <back>" (dashboardInfo.js toggles .show-press). */
+.dashboard-warning-label .warn-press {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.dashboard-warning-label.show-press .warn-text {
+  display: none;
+}
+
+.dashboard-warning-label.show-press .warn-press {
+  display: inline-flex;
+}
+
+.dashboard-warning-label .warn-back-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* warningKind 'info' (e.g. fuel door ready): white label reading INFO / PRESS <back>. */
+.dashboard-warning-label.info {
+  background-color: #ffffff;
+  color: #0b0f17;
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.45);
+}
+
+
 
 .gauge-top-info {
 
@@ -5460,19 +5493,87 @@ body.native-mock-enabled .dev-background,
   background-color: #292c31 !important;
 }
 
-/* showRegenIcon = false */
+/* regenIconStyle = Nenhum */
 .hide-regen-icon .dashboard-bottom-regen {
   display: none !important;
 }
 
-/* showRpmIcon = false */
+/* regenIconStyle = Dinâmico: while the car recovers energy (dashboardInfo.js sets
+   .regenerating from powerState) the label and the lit bars pulse white -> green ->
+   white. Colour-only keyframes on a ~70x30 box, so the repaint stays tiny, and the
+   animation exists only during regen. Estático never gets the class. */
+@keyframes regen-pulse-text {
+  0%, 100% { color: #ffffff; }
+  50% { color: #3ee08a; }
+}
+
+@keyframes regen-pulse-bar {
+  0%, 100% { background-color: #ffffff; border-color: #ffffff; }
+  50% { background-color: #3ee08a; border-color: #3ee08a; }
+}
+
+.regen-style-dynamic .dashboard-bottom-regen.regenerating .bottom-regen-label {
+  animation: regen-pulse-text 1.4s ease-in-out infinite;
+}
+
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="1"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="2"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="2"] .bottom-regen-bar[data-level="2"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="2"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="3"] {
+  animation: regen-pulse-bar 1.4s ease-in-out infinite;
+}
+
+/* rpmIconStyle = Nenhum */
 .hide-rpm-icon .dashboard-rpm-container {
   display: none !important;
 }
 
-/* showTractionIcon = false */
+/* tractionIconStyle = Nenhum */
 .hide-traction-icon .dashboard-power-flow {
   display: none !important;
+}
+
+/* tractionIconStyle = Texto / 4x4: same slot, the drawing swapped for a label.
+   Labels are never removed from the flow, only hidden, so a style change never
+   shifts anything around them. */
+.pf-text,
+.pf-4x4 {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family-primary, Khand, sans-serif);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--pf-active-color);
+  transition: color 0.25s linear, opacity 0.25s linear;
+}
+
+.pf-text.regen {
+  color: var(--pf-regen-color);
+}
+
+.traction-style-text .power-flow-svg,
+.traction-style-4x4 .power-flow-svg {
+  display: none;
+}
+
+.traction-style-text .pf-text {
+  display: flex;
+}
+
+.traction-style-4x4 .pf-4x4 {
+  display: flex;
+  opacity: 0;
+}
+
+.traction-style-4x4 .pf-4x4.on {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -5490,8 +5591,8 @@ body.native-mock-enabled .dev-background,
    Fed by `haval.power.flow`, the derived flow the native PowerFlowTracker
    publishes for every app on the head unit.
 
-   Hidden by the `showTractionIcon` theme config (default on), which follows the
-   same flag-class pattern as the regen and RPM indicators.
+   The `tractionIconStyle` theme config (default Carro) picks the drawing, a
+   FWD/RWD/AWD/REG label, a 4x4-only label, or nothing.
    --------------------------------------------------------------------------- */
 .dashboard-power-flow {
   position: absolute;
@@ -5602,4 +5703,237 @@ body.native-mock-enabled .dev-background,
 @keyframes pf-battery-pulse {
   0%, 100% { opacity: 0.15; }
   50% { opacity: 1; }
+}
+
+/* ==========================================================================
+   CÂMERA MENU (components/camera). The video is native and sits UNDER this page:
+   .camera-frame stays transparent once live, everything else is drawn around it.
+   ========================================================================== */
+.camera-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 51;
+  pointer-events: none;
+}
+
+.camera-surround,
+.camera-frame {
+  position: absolute;
+}
+
+/* On the right nothing is painted around the picture: it comes out of the theme's own side
+   fade (cameraScreen.js: shadeSidePanel). Everything below is the centred one. */
+.camera-surround {
+  display: none;
+  background: #000;
+}
+
+.camera-backdrop.centered .camera-surround {
+  display: block;
+}
+
+/* Black until the first frame, so the car's own cluster never shows through. */
+.camera-backdrop.centered .camera-frame {
+  background: #000;
+  transition: background-color .3s ease .15s;
+}
+
+.camera-backdrop.centered.live .camera-frame {
+  background: transparent;
+}
+
+.camera-backdrop.centered .camera-frame::before,
+.camera-backdrop.centered .camera-frame::after {
+  content: '';
+  position: absolute;
+}
+
+/* The whole picture in the middle, fading into the black on both sides. */
+.camera-backdrop.centered .camera-frame {
+  --camera-fade-left: 22%;
+  --camera-fade-right: 22%;
+}
+
+/* Both cameras nearly fill the width: the menus on the right need a longer fade. */
+.camera-backdrop.centered.dual .camera-frame {
+  --camera-fade-left: 18%;
+  --camera-fade-right: 30%;
+}
+
+/* The one view (Principal) is wide and has little black beside it: a shorter fade shows more of it.
+   The right one stays longer, the menus on the right need it to be readable (owner, 2026-12-12). */
+.camera-backdrop.centered.principal .camera-frame {
+  --camera-fade-left: 10%;
+  --camera-fade-right: 16%;
+}
+
+.camera-backdrop.centered.native-card .camera-frame {
+  --camera-fade-right: 0%;
+}
+
+.camera-backdrop.centered .camera-frame::before {
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  right: -1px;
+  background:
+    linear-gradient(to right, #000 0%, rgba(0,0,0,.82) 30%, rgba(0,0,0,.5) 60%, rgba(0,0,0,0) 100%)
+      left / var(--camera-fade-left) 100% no-repeat,
+    linear-gradient(to left, #000 0%, rgba(0,0,0,.82) 30%, rgba(0,0,0,.5) 60%, rgba(0,0,0,0) 100%)
+      right / var(--camera-fade-right) 100% no-repeat;
+}
+
+.camera-backdrop.centered .camera-frame::after {
+  inset: -1px 0;
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,.7), rgba(0,0,0,0) 90px),
+    linear-gradient(to top, #000, rgba(0,0,0,.65) 50px, rgba(0,0,0,0) 130px);
+}
+
+.camera-overlay {
+  display: none;
+  position: absolute;
+  z-index: 230;
+  pointer-events: none;
+  font-family: 'Khand', sans-serif;
+  color: #fff;
+  text-shadow: 0 0 8px rgba(0, 0, 0, 0.95), 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.camera-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 26px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.camera-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 18px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+}
+
+/* A low picture (both cameras on the right): the hint goes under it, not over it. */
+.camera-overlay.short .camera-hint {
+  bottom: -52px;
+}
+
+.camera-hint-key {
+  color: #00ff88;
+  font-weight: 500;
+}
+
+/* "Turn-by-turn" while the camera covers the map: the usual card (the host's, or the theme's own on an
+   older host) steps aside for "Ocultar" and "Compacto"; the compact line is this theme's own. */
+.camera-tbt-off #impulse-tbt-host,
+.camera-tbt-off .dashboard-tbt-strip {
+  display: none !important;
+}
+
+.camera-tbt-compact {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  z-index: 231;
+  max-width: 760px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 22px 4px 14px;
+  border-radius: 14px;
+  background: rgba(8, 12, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: 'Khand', sans-serif;
+  color: #fff;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.camera-tbt-glyph {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  font-size: 34px;
+  line-height: 38px;
+  text-align: center;
+}
+
+.camera-tbt-glyph svg {
+  width: 38px;
+  height: 38px;
+  display: block;
+  fill: currentColor;
+}
+
+.camera-tbt-distance {
+  flex: 0 0 auto;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.camera-tbt-street {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1.1;
+  opacity: 0.92;
+}
+
+/* Options: an Ajustes list (same slot); a popup box only with the camera on the right. */
+.camera-menu .ajustes-item {
+  white-space: nowrap;
+}
+
+.camera-menu .ajustes-item.disabled {
+  opacity: 0.3;
+}
+
+.camera-menu.popup .ajustes-list {
+  padding: 16px 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+/* "Avançado": a popup box over the main list, wide enough for its longer labels. */
+.camera-menu .camera-advanced {
+  width: auto;
+  min-width: 360px;
+  padding: 14px 28px 18px;
+  gap: 6px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.camera-menu .camera-advanced .ajustes-item {
+  max-width: none;
+}
+
+.camera-menu-title {
+  align-self: flex-start;
+  padding-bottom: 4px;
+  font-family: 'Khand', sans-serif;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
 }

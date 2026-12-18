@@ -12,7 +12,11 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.SplashActivity
 import br.com.redesurftank.havalshisuku.ambientlight.AmbientLightService
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
+import br.com.redesurftank.havalshisuku.hud.HudOverlayController
+import br.com.redesurftank.havalshisuku.hud.HudOverlaySettings
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
+import br.com.redesurftank.havalshisuku.radar.RadarManager
+import br.com.redesurftank.havalshisuku.radar.RadarSettings
 import br.com.redesurftank.havalshisuku.services.BottomBarService
 import br.com.redesurftank.havalshisuku.services.ForegroundService
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
@@ -113,6 +117,8 @@ object StealthModeManager {
             SharedPreferencesKeys.DISABLE_MONITORING,
             SharedPreferencesKeys.DISABLE_AVAS,
             SharedPreferencesKeys.DISABLE_AVM_CAR_STOPPED,
+            // false: o reconcile do HvacPanelSuppressor no start do servico devolve o app de A/C
+            SharedPreferencesKeys.HIDE_HVAC_SCREEN,
             // --- Debloat: false faz o boot reinstalar (pm install-existing) os apps do OEM ---
             SharedPreferencesKeys.DISABLE_NATIVE_NAVIGATION,
             SharedPreferencesKeys.DISABLE_NATIVE_VOICE,
@@ -132,7 +138,6 @@ object StealthModeManager {
             SharedPreferencesKeys.CLUSTER_V2_TRIP_INFO,
             SharedPreferencesKeys.TRIP_CONSISTENCY_CLUSTER_ACTIVE,
             SharedPreferencesKeys.TRIP_CONSISTENCY_CLUSTER_SCORE,
-            SharedPreferencesKeys.AUTO_MOVE_PROJECTION_TO_CLUSTER,
             // --- Patches montados no Android Auto / CarPlay (CarPlay tem default TRUE) ---
             SharedPreferencesKeys.AA_PATCH_AUTO_MOUNT,
             SharedPreferencesKeys.CARPLAY_PATCH_AUTO_MOUNT,
@@ -149,15 +154,22 @@ object StealthModeManager {
             SharedPreferencesKeys.MOBILE_DATA_BLOCK_ON_WIFI,
             SharedPreferencesKeys.MOBILE_DATA_BLOCK_ON_PROJECTION,
             SharedPreferencesKeys.BLOCK_DATATRACK_TELEMETRY,
+            // --- Alerta de radar (cartão no HUD e no tema, bipes) ---
+            SharedPreferencesKeys.RADAR_ENABLED,
             // --- Aviso de voz do cinto: o duck da música é ativação própria ---
         )
 
     /**
-     * A única preferência de ativação que não é booleana: o pacote que o cluster abre sozinho no
-     * startup (InstrumentProjector2.triggerAutoLaunch). Vazio = não abre nada. Sem isto, um app
-     * configurado subiria no painel depois de um ciclo de ignição — o pior tipo de denúncia.
+     * Preferências de ativação que não são booleanas; vazio = desligado.
+     * - pacote que o cluster abre sozinho no startup (InstrumentProjector2.triggerAutoLaunch): sem
+     *   isto, um app configurado subiria no painel depois de um ciclo de ignição;
+     * - estilo do HUD: vazio cai no "original", em que o Impulse não desenha nada no HUD.
      */
-    private val CLEAR_ON_ENTER = listOf(SharedPreferencesKeys.DEFAULT_DISPLAY_APP_PACKAGE)
+    private val CLEAR_ON_ENTER =
+        listOf(
+            SharedPreferencesKeys.DEFAULT_DISPLAY_APP_PACKAGE,
+            SharedPreferencesKeys.HUD_PRESET
+        )
 
     /**
      * A ÚNICA exclusão da varredura de apps de terceiros: o próprio Impulse.
@@ -461,6 +473,23 @@ object StealthModeManager {
     /** Apaga o retrato. O modo não deve deixar lixo para trás. */
     private fun clearSnapshot() {
         prefs().edit().remove(SharedPreferencesKeys.STEALTH_PREFS_SNAPSHOT.key).commit()
+    }
+
+    /** HUD e radar guardam a config em memória: avisá-los quando as preferências mudam por aqui. */
+    private fun reapplyHudAndRadar() {
+        RadarManager.applyConfig(RadarSettings.load())
+        HudOverlayController.setConfig(HudOverlaySettings.load())
+    }
+
+    /**
+     * Chamado no boot, antes de o HUD e o radar subirem. Um carro que já estava no modo quando o
+     * app foi atualizado nunca passou pelo desligamento das chaves novas; repete o desligamento.
+     * O retrato tirado na entrada continua valendo para a volta.
+     */
+    @JvmStatic
+    fun enforceOffState() {
+        if (!isActive()) return
+        step("enforce_off_state") { disableFeaturePreferences() }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -777,6 +806,7 @@ object StealthModeManager {
 
         step("set_flag") { setActive(true) }
         step("disable_feature_prefs") { disableFeaturePreferences() }
+        step("close_hud_and_radar") { reapplyHudAndRadar() }
         step("hide_launcher_icon") { setLauncherIconEnabled(appContext, false) }
 
         // Agora força a aplicação do estado desligado pelos mesmos pontos do boot.
@@ -820,6 +850,8 @@ object StealthModeManager {
             step("release_datatrack") { MobileDataManager.applyDatatrackState() }
             // Reinstala (pm install-existing) os apps do OEM que o debloat tinha removido.
             step("restore_native_apps") { ServiceManager.getInstance().ensureDebloatedSystemApps() }
+            // HIDE_HVAC_SCREEN ja esta false: devolve o app de A/C do carro antes da revisao.
+            step("restore_hvac_app") { HvacPanelSuppressor.reconcile("stealth_enter") }
         }
 
         step("log") {
@@ -867,6 +899,7 @@ object StealthModeManager {
         var restored = false
         step("restore_prefs") { restored = restorePreferences() }
         step("clear_snapshot") { clearSnapshot() }
+        step("restore_hud_and_radar") { reapplyHudAndRadar() }
         // Devolve os botões ao que as preferências do usuário mandam (pode ser função nativa).
         step("restore_steering_integration") {
             ServiceManager.getInstance().ensureSteeringWheelButtonIntegration()
@@ -904,6 +937,7 @@ object StealthModeManager {
             step("reapply_mobile_data") { MobileDataManager.recomputeAndApply(appContext) }
             step("reapply_datatrack") { MobileDataManager.applyDatatrackState() }
             step("reapply_debloat") { ServiceManager.getInstance().ensureDebloatedSystemApps() }
+            step("reapply_hvac_screen") { HvacPanelSuppressor.reconcile("stealth_exit") }
         }
 
         step("log") {
@@ -953,7 +987,10 @@ object StealthModeManager {
             return
         }
         context.startService(Intent(context, BottomBarService::class.java))
-        val overscan = p.getInt(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20)
+        val overscan = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.effectiveOverscanDp(
+            p.getInt(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20),
+            br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.heightDpFromPrefs(p)
+        )
         background("reapply_overscan") {
             ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$overscan"))
         }

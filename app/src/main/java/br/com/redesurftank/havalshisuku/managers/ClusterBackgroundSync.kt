@@ -164,6 +164,7 @@ object ClusterBackgroundSync {
 
     /**
      * Same source D1 and D3 must use. IMAGE_URL returns [StillBackground.FromBitmap] when cached,
+     * [StillBackground.FromFile] when a local copy from an earlier download exists,
      * [StillBackground.Loading] while a fetch is in flight (and schedules Coil), or [StillBackground.None]
      * when the URL is blank.
      */
@@ -208,6 +209,8 @@ object ClusterBackgroundSync {
                     if (cached != null && !cached.isRecycled && remoteUrl == value) {
                         return StillBackground.FromBitmap(cached)
                     }
+                    val mirror = existingMirror(context, value)
+                    if (mirror != null) return StillBackground.FromFile(mirror)
                     if (enqueueRemoteIfNeeded) {
                         enqueueRemote(context, value)
                     }
@@ -312,6 +315,7 @@ object ClusterBackgroundSync {
                                         if (bmp != null && !bmp.isRecycled) {
                                             remoteBitmap = bmp
                                             remoteUrl = url
+                                            saveMirror(context, url, bmp)
                                             notifyListeners()
                                         } else {
                                             Log.w(TAG, "Remote background was not a bitmap: $url")
@@ -328,6 +332,89 @@ object ClusterBackgroundSync {
         } catch (e: Exception) {
             remoteInFlightUrl = null
             Log.w(TAG, "Could not enqueue remote background: $url", e)
+        }
+    }
+
+    // --- Local copy of IMAGE_URL wallpapers -------------------------------------------------
+    //
+    // Coil's disk cache lives in credential-encrypted cacheDir (absent before user unlock, which
+    // comes after the app starts on most boots), can be trimmed by the system, and honours the
+    // server's freshness headers, so a cold start without internet left D1 black. The decoded
+    // wallpaper is copied once to device-protected files/ and read from there on later starts:
+    // no network, available before unlock. The URL picks the file, so choosing another image
+    // simply fetches and copies that one; the newest [MIRROR_KEEP] copies are kept.
+
+    private const val MIRROR_DIR = "wallpaper-cache"
+    private const val MIRROR_KEEP = 3
+
+    private val mirrorExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "wallpaper-mirror").apply { isDaemon = true }
+            }
+
+    /** File name of the local copy for [url]: stable, filesystem-safe, one per URL. */
+    internal fun mirrorFileName(url: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }.take(40) + ".img"
+    }
+
+    /**
+     * Names to delete so only the [keep] newest copies remain; [current] is never deleted.
+     * [files] are (name, lastModified) pairs of the mirror directory.
+     */
+    internal fun mirrorsToPrune(
+            files: List<Pair<String, Long>>,
+            current: String,
+            keep: Int = MIRROR_KEEP
+    ): List<String> {
+        val others = files.filter { it.first != current }.sortedByDescending { it.second }
+        return others.drop((keep - 1).coerceAtLeast(0)).map { it.first }
+    }
+
+    private fun mirrorDir(context: Context): File =
+            File(context.createDeviceProtectedStorageContext().filesDir, MIRROR_DIR)
+
+    private fun existingMirror(context: Context, url: String): File? =
+            try {
+                File(mirrorDir(context), mirrorFileName(url)).takeIf {
+                    it.isFile && it.length() > 0
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Wallpaper copy lookup failed", e)
+                null
+            }
+
+    private fun saveMirror(context: Context, url: String, bitmap: Bitmap) {
+        val appContext = context.applicationContext ?: context
+        mirrorExecutor.execute {
+            try {
+                if (bitmap.isRecycled) return@execute
+                val dir = mirrorDir(appContext)
+                if (!dir.isDirectory && !dir.mkdirs()) return@execute
+                val name = mirrorFileName(url)
+                val target = File(dir, name)
+                if (target.isFile && target.length() > 0) return@execute
+                val tmp = File(dir, "$name.tmp")
+                val written =
+                        tmp.outputStream().use { out ->
+                            if (bitmap.hasAlpha()) bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                            else bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                        }
+                if (!written || !tmp.renameTo(target)) {
+                    tmp.delete()
+                    Log.w(TAG, "Could not save wallpaper copy for $url")
+                    return@execute
+                }
+                val entries =
+                        dir.listFiles()
+                                ?.filter { it.isFile && it.name.endsWith(".img") }
+                                ?.map { it.name to it.lastModified() }
+                                .orEmpty()
+                for (stale in mirrorsToPrune(entries, name)) File(dir, stale).delete()
+                Log.i(TAG, "Saved wallpaper copy ${target.name} (${target.length()} bytes)")
+            } catch (e: Exception) {
+                Log.w(TAG, "Saving wallpaper copy failed for $url", e)
+            }
         }
     }
 

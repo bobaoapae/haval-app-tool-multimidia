@@ -411,6 +411,10 @@ private fun SettingsRow(item: SettingItem) {
                     )
                 }
             }
+            item.headerAction?.let {
+                it()
+                Spacer(modifier = Modifier.width(16.dp))
+            }
             if (!item.hideSwitch) {
                 ImpSwitch(
                     checked = item.checked,
@@ -429,7 +433,7 @@ private fun SettingsRow(item: SettingItem) {
         }
 
         AnimatedVisibility(
-            visible = item.checked && expandable,
+            visible = (item.checked || item.alwaysShowCustomContent) && expandable,
             enter = expandVertically(tween(200)) + fadeIn(tween(200)),
             exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
         ) {

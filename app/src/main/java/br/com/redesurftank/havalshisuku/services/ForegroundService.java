@@ -91,6 +91,8 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
     private volatile boolean isShizukuInitialized = false;
     private volatile boolean isServiceRunning = false;
     private volatile int shizukuBinderTimeoutCount = 0;
+    // One instance: a fresh method reference per call never matched in removeBinderReceivedListener.
+    private final Shizuku.OnBinderReceivedListener binderReceivedListener = this::shizukuBinderReceived;
 
     private final Runnable timeoutRunnable = () -> {
         if (!isShizukuInitialized) {
@@ -131,7 +133,9 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
     private void armShizukuBinderListenerWithTimeout() {
         backgroundHandler.removeCallbacks(timeoutRunnable);
         backgroundHandler.postDelayed(timeoutRunnable, SHIZUKU_BINDER_RECEIVE_TIMEOUT_MS);
-        Shizuku.addBinderReceivedListenerSticky(ForegroundService.this::shizukuBinderReceived);
+        // On the background thread: without a handler Shizuku calls back on the main looper, and the
+        // sync initializeServices() that follows then froze the main thread ~2.6 s at cold boot.
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener, backgroundHandler);
         if (Shizuku.pingBinder()) {
             backgroundHandler.post(ForegroundService.this::shizukuBinderReceived);
         }
@@ -308,6 +312,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
     @Override
     public void onCreate() {
         super.onCreate();
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.start(this);
         ClusterPersistentEventLogger.logText("foreground_service_on_create", "created=true");
         runningInstance = this;
         createNotificationChannel();
@@ -358,7 +363,12 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
                 var prefs = App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE);
                 if (prefs.getLong(SELF_COMPILED_UPDATE_TIME_KEY, 0L) == updateTime) return;
                 String output = ShizukuUtils.runCommandAndGetOutput(
-                        new String[]{"cmd", "package", "compile", "-m", "speed", "-f", getPackageName()});
+                        // No -f: a forced recompile deletes the working code first, and a reboot
+                        // during it (it runs ~60-100 s after an install) left the next boot without
+                        // compiled code: Impulse's first code ran 7 s late and both early mounts
+                        // missed (car 2026-12-06 11:19; likely also 2026-12-05 11:23, MOUNT_LATE 21).
+                        // Without -f an already speed-compiled install is a no-op.
+                        new String[]{"cmd", "package", "compile", "-m", "speed", getPackageName()});
                 boolean success = output != null && output.contains("Success");
                 ClusterPersistentEventLogger.logText("self_compile",
                         "success=" + success + " updateTime=" + updateTime
@@ -398,6 +408,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
                     CarPlayPatchManager.INSTANCE.ensureMounted();
                 } else {
                     Log.d(TAG, "CarPlay patch auto-mount is disabled in settings (" + reason + ").");
+                    br.com.redesurftank.havalshisuku.managers.CarPlayEarlyMount.INSTANCE.clearPlan("auto_mount_off");
                 }
             } catch (Exception e) {
                 Log.e(TAG, "CarPlay patch auto-mount check failed (" + reason + "): " + e.getMessage(), e);
@@ -606,7 +617,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             isShizukuInitialized = true;
             shizukuBinderTimeoutCount = 0;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Log.w(TAG, "Shizuku binder received");
         Shizuku.addBinderDeadListener(this);
         backgroundHandler.removeCallbacksAndMessages(null); // Remove any pending timeouts
@@ -642,6 +653,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
         scheduleAndroidAutoPatchAutoMount("shizuku-ready");
         scheduleSelfCompileAfterUpdate();
         scheduleCarPlayPatchAutoMount("shizuku-ready");
+        br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager.start(getApplicationContext());
 
         // Start SSH check and start in background with retry
         backgroundHandler.post(new Runnable() {
@@ -743,6 +755,12 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             }
         } catch (Exception e) {
             Log.e(TAG, "Error unlocking IPTables: " + e.getMessage(), e);
+        }
+        try {
+            // Shizuku is up: fill the task snapshots before any main-thread reader needs one.
+            DisplayAppLauncher.INSTANCE.warmTaskSnapshots("SHIZUKU_READY");
+        } catch (Exception e) {
+            Log.e(TAG, "Task snapshot warm-up failed: " + e.getMessage(), e);
         }
         try {
             DisplayAppLauncher.INSTANCE.startCarPlayClusterContractWatchdog();
@@ -948,6 +966,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
 
     @Override
     public void onDestroy() {
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.stop();
         ServiceManager.getInstance().stopManagedBackgroundGuards(getApplicationContext());
         // Drop our cluster callback before the process goes away. The car's
         // ClusterService otherwise keeps dispatching to a dead binder and throws
@@ -968,7 +987,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
         synchronized (lifecycleLock) {
             isServiceRunning = false;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         if (runningInstance == this) {
             runningInstance = null;
@@ -979,7 +998,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
 
     @Override
     public void onBinderDead() {
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         Log.w(TAG, "Shizuku binder is dead, stopping service");
         restart();
@@ -991,7 +1010,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             isServiceRunning = false;
             shizukuBinderTimeoutCount = 0;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         Log.w(TAG, "Restarting service...");
         Intent broadcastIntent = new Intent(this, RestartReceiver.class);

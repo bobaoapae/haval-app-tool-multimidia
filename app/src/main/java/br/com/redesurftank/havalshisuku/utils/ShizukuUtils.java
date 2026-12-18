@@ -70,6 +70,13 @@ public class ShizukuUtils {
             failed[0] = true;
             return "";
         }
+        if (ShizukuPersistentShell.enabled() && ShellFraming.isEligible(command)) {
+            ShellResult shellResult = ShizukuPersistentShell.run(command);
+            if (shellResult != null) {
+                return finishShellResult(command, shellResult, failed);
+            }
+            // No shell available (Shizuku restarting, spawn backoff): one-shot path below.
+        }
         IRemoteProcess process = null;
         try {
             int retries = 0;
@@ -190,6 +197,25 @@ public class ShizukuUtils {
                 }
             }
         }
+    }
+
+    /** Same logging and result shape as the one-shot path below. */
+    private static String finishShellResult(String[] command, ShellResult result, boolean[] failed) {
+        String cmdString = String.join(" ", command);
+        if (result.timedOut) {
+            Log.e(TAG, "Command timed out in persistent shell: " + cmdString);
+            failed[0] = true;
+            return result.output.trim();
+        }
+        boolean isGrepNoMatch = result.exitCode == 1 && cmdString.contains("grep");
+        if (result.exitCode != 0 && !isGrepNoMatch) {
+            Log.e(TAG, "Command failed: " + cmdString + " (exit code: " + result.exitCode + ")");
+            String err = ShizukuPersistentShell.stderrTail().trim();
+            if (!err.isEmpty()) {
+                Log.e(TAG, "Recent shell stderr:\n" + err);
+            }
+        }
+        return result.output.trim();
     }
 
     public static String runCommandAndWaitForString(String[] command, String... targetStrings) {

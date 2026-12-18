@@ -10,6 +10,7 @@ import br.com.redesurftank.havalshisuku.api.AaClusterProtocol
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.projectors.AaClusterVideoHost
+import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -28,7 +29,6 @@ object AndroidAutoClusterController {
     private const val STALL_RESTART_GAP_MS = 1_500L
 
     private val sessionDebouncer = AndroidAutoSessionTelemetry.Debouncer()
-    private val directionsPublisher = AndroidAutoNavigationTelemetry.Publisher()
     private val started = AtomicBoolean(false)
     private val clusterRequested = AtomicBoolean(false)
     private val navigationActive = AtomicBoolean(false)
@@ -43,14 +43,64 @@ object AndroidAutoClusterController {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val client by lazy {
         AndroidAutoClusterClient(App.getContext()) { state, reason ->
-            val live = state == AaClusterProtocol.LIVE && wantsOutput() &&
+            // Frames reach the decoder's output (the D3 view, or with the GPU tee its input).
+            val streaming = state == AaClusterProtocol.LIVE && streamWanted() &&
                 AaClusterVideoHost.peekSurface()?.isValid == true
-            surfaceAttached.set(live)
+            // ...and D3 is what wants them. Unchanged meaning for everything D3-side.
+            val live = streaming && wantsOutput()
+            // Our own resets clear surfaceAttached first, so only the Service leaving LIVE reads as a drop.
+            val wasLive = surfaceAttached.getAndSet(live)
             AaClusterVideoHost.setLive(live)
             notifyHostProjectionFlag(live)
-            mainHandler.post { onLiveChanged(live) }
-            Log.w(TAG, "CLUSTER state=$state live=$live reason=$reason")
+            ImpulseStreams.onMapStreaming(streaming, mapAvailable())
+            val previousState = lastClientState
+            lastClientState = state
+            if (state != previousState || live != wasLive) logClientState(state, reason, streaming, live, wasLive)
+            mainHandler.post { onLiveChanged(live, wasLive) }
+            Log.w(TAG, "CLUSTER state=$state live=$live streaming=$streaming reason=$reason")
         }
+    }
+
+    @Volatile private var lastClientState = -1
+
+    /**
+     * Durable: which state the Service reported and why, and - when the map leaves D3 - every demand
+     * input, so a map that stopped mid-route can be explained after the trip (logcat holds ~2 min).
+     * Only on changes: a handful per route.
+     */
+    private fun logClientState(state: Int, reason: String, streaming: Boolean, live: Boolean, wasLive: Boolean) {
+        val values = mutableMapOf<String, Any?>(
+            "state" to state,
+            "reason" to reason,
+            "streaming" to streaming,
+            "live" to live
+        )
+        if (wasLive && !live) {
+            values["settingOn"] = runCatching { navigationShownOnTheme() }.getOrNull()
+            values["requested"] = clusterRequested.get()
+            values["session"] = isSessionActive()
+            values["navigating"] = navigationActive.get()
+            values["secondaryApp"] = secondaryAppActive.get()
+            values["mainScreenOff"] = MainScreenGate.isOff()
+            values["owner"] = NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
+            values["surfaceValid"] = AaClusterVideoHost.peekSurface()?.isValid
+        }
+        ClusterPersistentEventLogger.log("aa_cluster_state", values)
+    }
+
+    // Drop recovery, main thread only. See AaClusterStallPolicy.dropRetryDelayMs.
+    private var dropRetries = 0
+    private var dropSinceMs = 0L // 0 = not armed
+    private var dropKind = ""
+    private val dropRecovery = Runnable { recoverDrop() }
+
+    /** The map is wanted on D3 but not LIVE: if it still isn't in [delayMs], re-request it. */
+    private fun armDropRecovery(kind: String, delayMs: Long) {
+        dropRetries = 0
+        dropKind = kind
+        dropSinceMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(dropRecovery)
+        mainHandler.postDelayed(dropRecovery, delayMs)
     }
 
     // Stall watchdog, main thread only. See AaClusterStallPolicy.
@@ -87,7 +137,9 @@ object AndroidAutoClusterController {
         if (!started.compareAndSet(false, true)) return
         Log.i(TAG, "Starting Android Auto cluster session monitor")
         publishSession(AndroidAutoTelemetryKeys.SESSION_STOPPED, force = true)
-        publishDirections(AndroidAutoNavigationTelemetry.inactive(), SystemClock.elapsedRealtime(), force = true)
+        NavigationOwnership.publishInactiveAtStart()
+        // The map follows whoever shares navigation first; re-check when that changes.
+        NavigationOwnership.addOwnerListener { attachIfSessionAllows("navigation_owner") }
         mainHandler.removeCallbacks(sessionPollRunnable)
         mainHandler.post(sessionPollRunnable)
     }
@@ -128,16 +180,59 @@ object AndroidAutoClusterController {
 
     fun isClusterRequested(): Boolean = clusterRequested.get()
 
+    /** Read-only: Maps on Android Auto is guiding. Other features may read it; AA never calls out. */
+    fun isNavigationActive(): Boolean = navigationActive.get()
+
     /**
-     * The map shows only while the theme asked for it, AA is linked, Maps is guiding and no app
-     * is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
-     * would otherwise cover the app.
+     * The map shows only while the user's setting is on ([navigationShownOnTheme]), the theme
+     * asked for it, AA is linked, Maps is guiding and no app is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
+     * would otherwise cover the app. It also yields while another source owns navigation
+     * ([NavigationOwnership]: the first to share guidance wins).
      */
-    private fun wantsOutput(): Boolean =
-        clusterRequested.get() && isSessionActive() && navigationActive.get() &&
-            !secondaryAppActive.get()
+    private fun wantsOutput(): Boolean = AaClusterDemandPolicy.wanted(
+        AaClusterDemandPolicy.Inputs(
+            settingOn = navigationShownOnTheme(),
+            requested = clusterRequested.get(),
+            sessionActive = isSessionActive(),
+            navigating = navigationActive.get(),
+            secondaryAppActive = secondaryAppActive.get(),
+            mainScreenOff = MainScreenGate.isOff()
+        )
+    ) && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
 
     fun isSurfaceAttached(): Boolean = surfaceAttached.get()
+
+    /** GPU tee on: the stream can feed Impulse hub subscribers, not only D3. */
+    private fun teeActive(): Boolean = AaClusterVideoHost.isTeeMode()
+
+    /**
+     * AA could send the map right now: linked and guiding (or just linked, with
+     * [ImpulseStreams.mapWithoutRoute]), and the tee can hand it out - and AA owns
+     * navigation. The first source to share navigation owns every navigation output, so while
+     * another source guides, no AA map shows anywhere, hub widgets included. (mayShowMap is true when
+     * nobody is guiding.) Owner changes re-run reconcileOutput via the listener in start(), which
+     * republishes this.
+     */
+    private fun mapAvailable(): Boolean = teeActive() && isSessionActive() &&
+        (navigationActive.get() || ImpulseStreams.mapWithoutRoute()) &&
+        NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
+
+    /**
+     * The CLUSTER stream is wanted: D3 shows it ([wantsOutput]), or a hub widget does. A widget
+     * does not need the cluster theme to ask, nor D1/D3 to be free - D3 stays hidden for it.
+     */
+    private fun streamWanted(): Boolean =
+        !MainScreenGate.isOff() && (wantsOutput() || (mapAvailable() && ImpulseStreams.mapDemand()))
+
+    /** MainScreenGate: the car's main screen went off or on. Any thread. */
+    fun onMainScreenChanged(reason: String) {
+        attachIfSessionAllows("main_screen_$reason")
+    }
+
+    /** ImpulseStreams: the first map subscriber arrived, or the last one left. Any thread. */
+    fun onMapDemandChanged() {
+        attachIfSessionAllows("hub_map_demand")
+    }
 
     /**
      * Theme / external command. Does not persist across disconnects: a new
@@ -166,15 +261,16 @@ object AndroidAutoClusterController {
 
     fun onNavigationUpdate(update: AndroidAutoNavigationTelemetry.Directions, nowMs: Long = SystemClock.elapsedRealtime()) {
         onNavigationActive(update.active, nowMs)
-        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(update)
-        publishDirections(update, nowMs, force = false)
-        mainHandler.removeCallbacks(flushDirectionsRunnable)
-        mainHandler.postDelayed(flushDirectionsRunnable, AndroidAutoNavigationTelemetry.THROTTLE_MS)
+        // HUD and theme key, throttled as before; ignored while another source owns navigation.
+        NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, update, nowMs)
     }
 
-    fun snapshotDirectionsJson(): String = directionsPublisher.lastJson()
+    fun snapshotDirectionsJson(): String = NavigationOwnership.lastDirectionsJson()
 
-    /** Whether the cluster theme gets the turn-by-turn ([SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION]). */
+    /**
+     * The user's setting for navigation on the cluster ([SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION]):
+     * the theme's turn-by-turn and the map on D3, together.
+     */
     fun navigationShownOnTheme(): Boolean =
         br.com.redesurftank.App.getDeviceProtectedContext()
             .getSharedPreferences("haval_prefs", android.content.Context.MODE_PRIVATE)
@@ -183,8 +279,14 @@ object AndroidAutoClusterController {
     /** "No navigation", as a theme sees it while [navigationShownOnTheme] is off. */
     val INACTIVE_DIRECTIONS_JSON: String by lazy { AndroidAutoNavigationTelemetry.inactive().toJson() }
 
-    /** Re-sends the current directions, so the theme follows a change of [navigationShownOnTheme] at once. */
-    fun republishDirections() {
+    /** The user's setting changed: the turn-by-turn and the map on D3 follow at once, mid-route too. */
+    fun onNavigationSettingChanged() {
+        republishDirections()
+        demandEpoch.incrementAndGet()
+        attachIfSessionAllows("user_setting")
+    }
+
+    private fun republishDirections() {
         ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, snapshotDirectionsJson())
     }
 
@@ -193,6 +295,7 @@ object AndroidAutoClusterController {
     private val navigationEndedRunnable = Runnable {
         if (navigationActive.getAndSet(false)) {
             Log.w(TAG, "CLUSTER navigation ended; hiding map")
+            ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
             attachIfSessionAllows("navigation_ended")
         }
     }
@@ -203,7 +306,8 @@ object AndroidAutoClusterController {
             mainHandler.removeCallbacks(navigationEndedRunnable)
             if (!navigationActive.getAndSet(true)) {
                 Log.w(TAG, "CLUSTER navigation started")
-                if (clusterRequested.get()) attachIfSessionAllows("navigation_started")
+                ImpulseStreams.onMapAvailability(mapAvailable())
+                if (clusterRequested.get() || ImpulseStreams.mapDemand()) attachIfSessionAllows("navigation_started")
             }
             if (AndroidAutoSessionTelemetry.shouldReviveSessionFromNavigation(
                     navigationActive = true,
@@ -222,11 +326,6 @@ object AndroidAutoClusterController {
         }
     }
 
-    private val flushDirectionsRunnable = Runnable {
-        val json = directionsPublisher.flushPending(SystemClock.elapsedRealtime()) ?: return@Runnable
-        ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, json)
-    }
-
     private fun publishSession(value: String, force: Boolean) {
         if (!force && value == lastSessionValue) return
         lastSessionValue = value
@@ -236,8 +335,9 @@ object AndroidAutoClusterController {
         ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.SESSION, value)
         if (value == AndroidAutoTelemetryKeys.SESSION_STOPPED) {
             onSessionStopped()
-        } else if (clusterRequested.get()) {
-            attachIfSessionAllows("session_active")
+        } else {
+            ImpulseStreams.onMapAvailability(mapAvailable())
+            if (clusterRequested.get() || ImpulseStreams.mapDemand()) attachIfSessionAllows("session_active")
         }
     }
 
@@ -245,32 +345,14 @@ object AndroidAutoClusterController {
         if (clusterRequested.getAndSet(false)) demandEpoch.incrementAndGet()
         mainHandler.removeCallbacks(navigationEndedRunnable)
         navigationActive.set(false)
+        ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
         lastNavigationActiveAtMs.set(0L)
         sessionStopSuppressed.set(false)
         detachSurface("session_stopped")
-        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(AndroidAutoNavigationTelemetry.inactive())
-        directionsPublisher.reset()
-        ServiceManager.getInstance().dispatchTelemetryOnly(
-            AndroidAutoTelemetryKeys.DIRECTIONS,
-            AndroidAutoNavigationTelemetry.inactive().toJson()
-        )
+        // Clears the HUD and sends "no navigation" to themes at once, when AA owned navigation.
+        NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive(), force = true)
         sessionDebouncer.reset()
         lastSessionValue = AndroidAutoTelemetryKeys.SESSION_STOPPED
-    }
-
-    private fun publishDirections(
-        update: AndroidAutoNavigationTelemetry.Directions,
-        nowMs: Long,
-        force: Boolean
-    ) {
-        val json = if (force) {
-            directionsPublisher.reset()
-            directionsPublisher.onUpdate(update, nowMs)
-                ?: update.toJson()
-        } else {
-            directionsPublisher.onUpdate(update, nowMs)
-        } ?: return
-        ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, json)
     }
 
     private fun attachIfSessionAllows(source: String) {
@@ -278,9 +360,10 @@ object AndroidAutoClusterController {
     }
 
     private fun reconcileOutput(source: String) {
+        ImpulseStreams.onMapAvailability(mapAvailable())
         // Re-read demand on the main thread: an older posted enable must not
         // recreate output after a rapid disable or session disconnect.
-        if (!wantsOutput()) {
+        if (!streamWanted()) {
             surfaceAttached.set(false)
             notifyHostProjectionFlag(false)
             if (deliveredGeneration != -1L) client.setOutput(null)
@@ -288,14 +371,24 @@ object AndroidAutoClusterController {
             AaClusterVideoHost.hide()
             return
         }
-        if (!AaClusterVideoHost.isShown()) {
+        if (!wantsOutput()) {
+            // Only a hub widget wants the map: the stream runs into the tee, D3 stays hidden.
+            AaClusterVideoHost.hide()
+        } else if (!AaClusterVideoHost.isShown()) {
             surfaceAttached.set(false)
             notifyHostProjectionFlag(false)
             if (!AaClusterVideoHost.show(App.getContext())) {
                 Log.w(TAG, "CLUSTER awaits Presentation ($source)")
-                return
+                // The tee input does not need the Presentation; without the tee there is nothing yet.
+                if (!teeActive()) return
+            } else {
+                // "Iniciar serviço na projeção no cluster": once per trip.
+                br.com.redesurftank.havalshisuku.services.BottomBarService.requestServiceStartForClusterMap(
+                    ClusterServiceStartLatch.ANDROID_AUTO, "AA_CLUSTER_MAP_SHOWN"
+                )
             }
         }
+        AaClusterVideoHost.ensureTeeOutput()
         AaClusterVideoHost.peekOutput()?.let {
             onSurfaceAvailable(it, AaClusterVideoHost.surfaceGeneration())
         }
@@ -304,13 +397,16 @@ object AndroidAutoClusterController {
     /** The client borrows the owned consumer until an authenticated terminal release. */
     internal fun onSurfaceAvailable(surface: ClusterSurfaceOutput, generation: Long) {
         val epoch = demandEpoch.get()
-        if (wantsOutput() && surface.isAvailable && deliveredGeneration == generation && deliveredDemandEpoch == epoch) return
+        if (streamWanted() && surface.isAvailable && deliveredGeneration == generation && deliveredDemandEpoch == epoch) return
         surfaceAttached.set(false)
         notifyHostProjectionFlag(false)
-        if (wantsOutput() && surface.isAvailable) {
+        if (streamWanted() && surface.isAvailable) {
             deliveredGeneration = generation
             deliveredDemandEpoch = epoch
             client.setOutput(surface)
+            // Field 2026-12-06 18:20: AA owned navigation for 3 min and the map never went LIVE
+            // (normally ~2 s). A request that is not LIVE in time is retried like a drop.
+            if (wantsOutput() && dropSinceMs == 0L) armDropRecovery("start", AaClusterStallPolicy.START_TIMEOUT_MS)
         } else {
             deliveredGeneration = -1L
             client.setOutput(null)
@@ -336,11 +432,60 @@ object AndroidAutoClusterController {
         }
     }
 
-    private fun onLiveChanged(live: Boolean) {
+    private fun onLiveChanged(live: Boolean, wasLive: Boolean) {
         mainHandler.removeCallbacks(stallWatchdog)
-        if (!live) return
+        if (!live) {
+            // The Service left LIVE by itself. If the map is still wanted, ask for it again.
+            if (wasLive) armDropRecovery("drop", AaClusterStallPolicy.dropRetryDelayMs(0))
+            return
+        }
+        mainHandler.removeCallbacks(dropRecovery)
+        if (dropSinceMs != 0L) {
+            // Only a recovery that had to retry is news; a normal start resumes on its own.
+            if (dropRetries > 0 || dropKind != "start") {
+                ClusterPersistentEventLogger.log(
+                    "aa_cluster_drop_resumed",
+                    mapOf(
+                        "kind" to dropKind,
+                        "gapMs" to (SystemClock.elapsedRealtime() - dropSinceMs),
+                        "retries" to dropRetries
+                    )
+                )
+            }
+            dropSinceMs = 0L
+        }
+        dropRetries = 0
         liveSinceMs = SystemClock.elapsedRealtime()
         mainHandler.postDelayed(stallWatchdog, STALL_CHECK_MS)
+    }
+
+    private fun recoverDrop() {
+        if (surfaceAttached.get() || !streamWanted() || !wantsOutput()) {
+            // Live again, or not a drop any more: the route ended, the session stopped, the screen went off...
+            dropSinceMs = 0L
+            dropRetries = 0
+            return
+        }
+        ClusterPersistentEventLogger.log(
+            "aa_cluster_drop_restart",
+            mapOf(
+                "kind" to dropKind,
+                "attempt" to (dropRetries + 1),
+                "state" to lastClientState,
+                "dropAgeMs" to (SystemClock.elapsedRealtime() - dropSinceMs)
+            )
+        )
+        Log.w(TAG, "CLUSTER dropped while wanted (state=$lastClientState); re-requesting the stream")
+        // Same as a stall restart: release the decoder, then ask again for a fresh stream.
+        deliveredGeneration = -1L
+        surfaceAttached.set(false)
+        client.setOutput(null)
+        mainHandler.postDelayed({ reconcileOutput("drop_restart") }, STALL_RESTART_GAP_MS)
+        dropRetries++
+        mainHandler.postDelayed(
+            dropRecovery,
+            STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(dropRetries)
+        )
     }
 
     private fun checkStall() {
@@ -383,6 +528,8 @@ object AndroidAutoClusterController {
         surfaceAttached.set(false)
         client.setOutput(null)
         mainHandler.postDelayed({ reconcileOutput("stall_restart") }, STALL_RESTART_GAP_MS)
+        // If the fresh stream does not come back LIVE, keep asking as for a drop.
+        armDropRecovery("stall", STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(0))
     }
 
     private fun notifyHostProjectionFlag(enabled: Boolean) {

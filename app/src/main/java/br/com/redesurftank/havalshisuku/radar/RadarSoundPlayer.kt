@@ -40,15 +40,28 @@ object RadarSoundPlayer {
     fun play(context: Context, sound: RadarSound, volume: Int) {
         if (sound == RadarSound.NONE || volume <= 0) return
         val app = context.applicationContext
-        handler.post { playNow(app, sound, volume) }
+        handler.post { playNow(app, cache.getOrPut(sound) { synth(sound) }, volume, false) }
     }
 
     private var current: AudioTrack? = null
     private var focus: AudioFocusRequest? = null
 
-    private fun playNow(context: Context, sound: RadarSound, volume: Int) {
+    private var playingKeyWarning = false
+
+    internal fun playKeyWarning(context: Context) {
+        val app = context.applicationContext
+        handler.post {
+            if (current != null && !playingKeyWarning) return@post
+            playNow(app, cache.getOrPut(RadarSound.ALARM) { synth(RadarSound.ALARM) }, 50, true)
+        }
+    }
+
+    internal fun stopKeyWarning(context: Context) {
+        handler.post { if (playingKeyWarning) stopNow(context.applicationContext) }
+    }
+
+    private fun playNow(context: Context, pcm: ShortArray, volume: Int, keyWarning: Boolean) {
         stopNow(context)
-        val pcm = cache.getOrPut(sound) { synth(sound) }
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(attributes)
@@ -72,6 +85,7 @@ object RadarSoundPlayer {
             track.setVolume((volume / 100f).coerceIn(0f, 1f))
             track.play()
             current = track
+            playingKeyWarning = keyWarning
             val durationMs = pcm.size * 1000L / RATE
             handler.postDelayed({ if (current === track) stopNow(context) }, durationMs + 150)
         } catch (t: Throwable) {
@@ -86,6 +100,7 @@ object RadarSoundPlayer {
             it.release()
         }
         current = null
+        playingKeyWarning = false
         focus?.let { (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) }
         focus = null
     }

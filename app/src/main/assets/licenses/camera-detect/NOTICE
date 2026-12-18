@@ -1,0 +1,11 @@
+Rear camera detector (CameraDetector)
+
+Model: camera_detect/*.tflite
+  Converted from Ultralytics YOLOv8n-seg (https://github.com/ultralytics/ultralytics,
+  official weights from the Ultralytics assets release), licensed under the GNU Affero
+  General Public License v3.0 (AGPL-3.0). Conversion: Ultralytics export to ONNX
+  (imgsz=320, opset 17, simplify), then onnx2tf (tf_converter backend), float16.
+  This application is itself licensed AGPL-3.0-or-later (see LICENSE).
+
+Runtime: TensorFlow Lite 2.16.1 and its GPU delegate (org.tensorflow:tensorflow-lite,
+  tensorflow-lite-gpu, tensorflow-lite-gpu-api), Apache License 2.0.

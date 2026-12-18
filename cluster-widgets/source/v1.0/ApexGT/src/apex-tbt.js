@@ -4,13 +4,16 @@
     // Cartão de turn-by-turn do Android Auto: o mesmo de Default e Minimalist (shared/tbt, via
     // window.ApexShared), só posicionado pelo apex-tbt.css. Sem rota o cartão some sozinho; um
     // alerta de radar aparece mesmo sem rota, como nos outros temas.
+    // Quando o Impulse desenha o próprio cartão (theme.xml <TurnByTurn owner="host"/>, bridge
+    // 1.0.3), o tema não monta nenhum e nem assina as chaves.
     var DIRECTIONS_KEY = "app.navigation.directions";
     var RADAR_KEY = "app.navigation.radar";
 
     function create(options) {
         var shared = window.ApexShared;
         var disposed = false;
-        if (!shared || typeof shared.createTbtCard !== "function") {
+        if (!shared || typeof shared.createTbtCard !== "function" ||
+            (typeof shared.hostOwnsTurnByTurn === "function" && shared.hostOwnsTurnByTurn(window.Android))) {
             return { keys: [], update: function () {}, cleanup: function () {} };
         }
         var card = shared.createTbtCard();

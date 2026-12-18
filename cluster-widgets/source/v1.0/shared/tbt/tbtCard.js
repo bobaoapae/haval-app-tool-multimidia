@@ -2,6 +2,8 @@ import { div, span } from '../utils/createElement.js';
 import {
     TBT_TURN_GLYPHS,
     TBT_TURN_SVGS,
+    TBT_TURN_ANGLES,
+    angledTurnSvg,
     formatArrivalClock,
     formatRemainingDistance,
     formatTripEta,
@@ -76,7 +78,8 @@ export function createTbtCard() {
         const dynamic = turn === 'ROUNDABOUT'
             ? roundaboutSvg(exitAngle, clockwise === true, readExitNumber(exitNumber))
             : '';
-        const svg = dynamic || TBT_TURN_SVGS[turn];
+        const svg = dynamic || TBT_TURN_SVGS[turn] ||
+            (TBT_TURN_ANGLES[turn] != null ? angledTurnSvg(TBT_TURN_ANGLES[turn]) : '');
         if (svg) {
             glyph.classList.add('is-svg');
             glyph.innerHTML = svg;
@@ -143,11 +146,19 @@ export function createTbtCard() {
         const active = d.active === true || d.active === 'true';
         strip.style.display = active ? 'flex' : 'none';
         if (!active) return;
-        applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
-        street.textContent = d.street || '';
-        applyLanes(readLanes(d));
         const distanceM = d.distance_m;
         const hasDistanceM = distanceM != null && distanceM !== '' && Number.isFinite(Number(distanceM));
+        // Text-only guidance (CarPlay today: street + distance, no confirmed maneuver) must not
+        // show an invented arrow; same rule as the host HUD's text style.
+        const textOnly = !String(d.turn || '').trim() && (d.turn_id == null || d.turn_id === '') && !hasDistanceM;
+        // Hide only the glyph: the turn distance shares this column, and hiding the whole
+        // column dropped CarPlay's "150 m" from the card (car 11-27: street only).
+        maneuver.style.display = '';
+        glyph.style.display = textOnly ? 'none' : '';
+        maneuver.classList.toggle('is-text-only', textOnly);
+        if (!textOnly) applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
+        street.textContent = d.street || '';
+        applyLanes(readLanes(d));
         turnDistance.textContent = d.distance ||
             (hasDistanceM ? `${Math.round(Number(distanceM))} m` : '');
         // A missing figure hides its whole column, caption included, but keeps

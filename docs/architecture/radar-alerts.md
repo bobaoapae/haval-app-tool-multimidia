@@ -8,7 +8,7 @@ Código: `app/src/main/java/br/com/redesurftank/havalshisuku/radar/`.
 
 ```
 GPS da central (LocationManager.GPS_PROVIDER, 1 Hz, com velocidade e rumo)
-  + car.basic.vehicle_speed (velocímetro do carro, decide "acima do limite")
+  + VehicleSpeed (a velocidade do painel do carro, via FDBus; decide "acima do limite")
         │
         ▼
 RadarAlertEngine (Kotlin puro, testado)  ◄── RadarIndex (grade 0,02°) ◄── RadarRepository
@@ -38,9 +38,9 @@ RadarUpdater (fontes independentes, vias 7–30 dias) ── Overpass + ANTT ─
 
 ## Atualização (`RadarUpdater`)
 
-- Ao iniciar (e ao ligar o recurso): cada fonte tem seu próprio estado de sucesso. OSM e metadados ANTT têm intervalo de 24 h; uma fonte com falha não fica bloqueada pelo sucesso da outra. A central espera internet por até 30 min.
+- Ao iniciar (e ao ligar o recurso): cada fonte tem seu próprio estado de sucesso. As consultas automáticas ao OSM e aos metadados da ANTT têm intervalo de 15 dias; uma fonte com falha não fica bloqueada pelo sucesso da outra. A central espera internet por até 30 min.
 - OSM: consulta completa quando vence seu intervalo (~500 KB gzip, 30–70 s no servidor). O Overpass não tem "mudou desde?" barato: o diff de uma semana levou 2 min 48 s (mais que o download inteiro).
-- ANTT: lê o metadado CKAN (poucos KB). Baixa o CSV se ID, data de modificação ou URL mudar, se o cache local estiver ausente/inválido, ou se o último CSV salvo tiver 7 dias, mesmo com metadados iguais. A verificação de metadados não renova a idade do CSV. "Atualizar agora" também refaz o CSV.
+- ANTT: na consulta elegível, lê o metadado CKAN (poucos KB) e baixa o CSV se ID, data de modificação ou URL mudar, se o cache local estiver ausente/inválido, ou se o último CSV salvo tiver 7 dias, mesmo com metadados iguais. A verificação de metadados não renova a idade do CSV. "Atualizar agora" também refaz o CSV.
 - Vias: 30 dias quando as posições dos radares não mudam; posições novas/movidas tornam a consulta elegível após 7 dias desde a última cópia de vias válida (download ou APK). A impressão digital usa posições distintas, ordenadas e arredondadas a 6 casas, não velocidade/sentido/ordem. Só é salva após gravar as vias. Migração sem impressão digital usa a mesma idade da cópia existente, sem reiniciar a contagem. "Atualizar agora" não ignora esse limite de vias. Elegibilidade não garante atualização se o recurso estiver desligado ou sem internet.
 - A consulta de vias continua nacional: ~6 MB gzip / ~30 MB JSON e ~2 min no servidor; a resposta vai para um arquivo temporário e é lida em streaming (Gson `JsonReader`, duas passadas), sem consulta baseada na localização do carro.
 - Sucesso geral = todas as etapas necessárias concluídas. Falhas parciais mantêm os caches atuais e tentam de novo em 5, 15 e 60 min nesse boot, sem baixar novamente fontes já atualizadas. A repetição de um pedido manual também repete apenas as fontes que falharam, mesmo que seus dados anteriores ainda estejam frescos. Logs incluem estado por fonte e a tela exibe o erro parcial.
@@ -74,9 +74,11 @@ Só alerta radar **na via em que o carro está e do qual está se aproximando** 
 - **Tema** (`app.navigation.radar`, contrato v1.0 aditivo; ver `themes-contract-v1.md`): o card compartilhado (`shared/tbt/tbtCard.js`, `setRadar`) mostra a placa R-19 no lugar da seta, "Radar · 60 km/h" e a distância; borda vermelha quando acima. Default 1.4.46 e Minimalist 1.0.6.
 - **Som** (`RadarSoundPlayer`): tons gerados (Bipe, Bipe duplo, Sino, Alerta, ou sem som) com volume por evento, `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` + foco transitório "may duck". A central não tem motor TTS (`TTS_SERVICE` vazio), por isso não há voz.
 
+Os filtros **HUD só acima do limite** e **Painel só acima do limite** são independentes e começam desligados. Cada filtro usa o indicador de excesso do motor de alertas. A opção **Som só acima do limite** controla apenas o áudio.
+
 ## Teste e diagnóstico
 
-- Configurar → **Simular a 50/72 km/h**: passa por um radar de 60 a 700 m em ~50 s (HUD, tema e sons), mesmo com o recurso desligado.
+- Configurar → **Simular a 50/72 km/h**: passa por um radar de 60 km/h a 700 m em cerca de 50 s. Mesmo com o recurso desligado, a simulação habilita a saída para o HUD e o painel e aplica seus filtros de excesso, a prioridade de navegação e as opções de som.
 - Debug: `adb shell am start --display 4096 -f 0x10010000 -n br.com.redesurftank.havalshisuku/.hud.HudOverlayActivity --es radarDemo over` (ou `on`).
 - Logs: tag `Radar` (Log.w), mas o logcat do carro gira em minutos. Rastros duráveis em cluster-diagnostics: `radar_loaded` (total, com via), `radar_update` (inclui `osm_state`, `antt_state`, `roads_state`, contagens OSM/ANTT e radares ligados a vias), `radar_alert` (evento, distância, `road`, `tbtFirst` e `cam` = posição pública do radar, para conferir um alerta errado depois; a posição do carro não é gravada), `radar_no_location_permission`.
 
@@ -87,3 +89,7 @@ Só alerta radar **na via em que o carro está e do qual está se aproximando** 
 - Radar novo sem geometria usa a regra sem via até uma atualização elegível de vias (7 dias desde a cópia anterior quando as posições mudam), com o recurso ligado, rede disponível e fonte respondendo.
 - Volume real do canal de navegação no carro: a confirmar no Testar.
 - Dependência de servidores públicos do Overpass (com fallback); se todos falharem, segue com a cópia anterior.
+
+## Preparação do índice
+
+A ativação do recurso e a abertura da configuração solicitam a primeira preparação em um worker serial. As recargas do atualizador também são serializadas no repositório. Leitura de arquivos, união dos cadastros e associação a vias ficam fora do callback de GPS. O conjunto anterior fica disponível até a publicação do próximo índice.

@@ -29,10 +29,16 @@ class RadarSourcesTest {
         assertNull(plain.bearing)
         assertEquals(50, cams[1].limitKmh)
         assertEquals(210f, cams[1].bearing!!, 0.01f)
-        // The road runs south -> north (bearing 0); backward = traffic heading south.
+        // The road runs south -> north; backward is the southbound traffic it applies to.
         assertEquals(180f, cams[2].bearing!!, 1f)
         assertNull(cams[3].limitKmh)
         assertEquals(45f, cams[3].bearing!!, 0.01f)
+        assertEquals(RadarCamera.DirectionBasis.OSM_ORIENTATION, cams[1].directionBasis)
+        assertEquals(RadarCamera.DirectionBasis.OSM_WAY_ORIENTATION, cams[2].directionBasis)
+        // A numeric OSM direction is the camera's orientation (an axis); forward/backward on the
+        // way names the traffic, so only that one enforces a direction.
+        assertEquals(180f, cams[2].enforcedBearing!!, 1f)
+        assertTrue(listOf(cams[0], cams[1], cams[3]).all { it.enforcedBearing == null })
     }
 
     private val anttCsv = """
@@ -54,7 +60,9 @@ class RadarSourcesTest {
         assertEquals(80, cams[1].limitKmh)
         assertEquals(0f, RadarGeo.angleDiff(cams[1].bearing!!, 180f), 2f)
         assertNull(cams[2].bearing)
-        assertTrue(cams.all { it.source == RadarCamera.Source.ANTT })
+        assertTrue(cams[2].bidirectional)
+        assertEquals(cams[0].bearing, cams[0].enforcedBearing)
+        assertTrue(cams.all { it.directionBasis == RadarCamera.DirectionBasis.ANTT_INFERRED })
     }
 
     @Test
@@ -77,8 +85,8 @@ class RadarSourcesTest {
     fun `merge drops the osm duplicate, keeps osm limit when antt lacks it, keeps the rest`() {
         val osmDup = RadarCamera(-22.0, -41.0, 50, 5f, RadarCamera.Source.OSM)
         val osmOther = RadarCamera(-22.5, -41.5, 60, null, RadarCamera.Source.OSM)
-        // ~30 m north of the OSM one, same direction, no limit.
-        val antt = RadarCamera(-21.99973, -41.0, null, 0f, RadarCamera.Source.ANTT)
+        // 29 m north of the OSM axis, with no ANTT limit.
+        val antt = RadarCamera(-22.0 + 29.0 / RadarGeo.METERS_PER_DEG, -41.0, null, 0f, RadarCamera.Source.ANTT)
         val merged = RadarSources.merge(listOf(osmDup, osmOther), listOf(antt))
         assertEquals(2, merged.size)
         val m = merged.first { it.source == RadarCamera.Source.ANTT }
@@ -86,29 +94,62 @@ class RadarSourcesTest {
         assertEquals(0f, m.bearing!!, 0.01f)
         // The OSM position wins: it is the one on the road.
         assertEquals(-22.0, m.lat, 1e-9)
+        assertEquals(setOf(osmDup, antt), m.observations.map { it.camera() }.toSet())
         assertTrue(merged.contains(osmOther))
     }
 
     @Test
     fun `antt radars with no osm camera nearby are listed for the roads query`() {
         val osm = listOf(RadarCamera(-22.0, -41.0, 60, null, RadarCamera.Source.OSM))
-        val near = RadarCamera(-21.99973, -41.0, 60, null, RadarCamera.Source.ANTT)
+        val near = RadarCamera(-22.0 + 29.0 / RadarGeo.METERS_PER_DEG, -41.0, 60, null, RadarCamera.Source.ANTT)
         val alone = RadarCamera(-21.5, -41.0, 80, null, RadarCamera.Source.ANTT)
         assertEquals(listOf(alone), RadarSources.anttOnly(osm, listOf(near, alone)))
     }
 
     @Test
-    fun `merge keeps both when the directions disagree (one camera per carriageway)`() {
+    fun `merge rejects conflicting traffic headings but accepts an opposite OSM orientation`() {
         val osm = RadarCamera(-22.0, -41.0, 60, 180f, RadarCamera.Source.OSM)
-        val antt = RadarCamera(-21.99973, -41.0, 60, 0f, RadarCamera.Source.ANTT)
-        assertEquals(2, RadarSources.merge(listOf(osm), listOf(antt)).size)
+        val antt = RadarCamera(-22.0 + 29.0 / RadarGeo.METERS_PER_DEG, -41.0, 70, 0f, RadarCamera.Source.ANTT)
+        val withTrafficBearing = osm.copy(directionBasis = RadarCamera.DirectionBasis.TRAFFIC)
+        assertEquals(2, RadarSources.merge(listOf(withTrafficBearing), listOf(antt)).size)
+        val merged = RadarSources.merge(listOf(osm), listOf(antt)).single()
+        assertEquals(70, merged.limitKmh)
+        assertEquals(0f, merged.enforcedBearing!!, 0.01f)
+    }
+
+    @Test
+    fun `only the nearest observation pairs and 31 or 55 metres stay separate`() {
+        val osm = RadarCamera(-22.0, -41.0, 60, 180f, RadarCamera.Source.OSM)
+        fun antt(northM: Double) = osm.copy(
+            lat = osm.lat + northM / RadarGeo.METERS_PER_DEG,
+            source = RadarCamera.Source.ANTT
+        )
+        val nearest = antt(10.0)
+        val farther = antt(29.0)
+        val anttRows = listOf(farther, nearest, antt(31.0), antt(55.0))
+        val merged = RadarSources.merge(listOf(osm), anttRows)
+        assertEquals(4, merged.size)
+        assertEquals(merged, RadarSources.merge(listOf(osm), anttRows.reversed()))
+        assertEquals(setOf(osm, nearest), merged.single { it.origins.isNotEmpty() }.observations.map { it.camera() }.toSet())
+        assertEquals(anttRows.filter { it != nearest }, RadarSources.anttOnly(listOf(osm), anttRows))
+    }
+
+    @Test
+    fun `a third observation cannot extend a matched group beyond 30 metres`() {
+        val first = RadarCamera(-22.0, -41.0, 60, null, RadarCamera.Source.OSM)
+        val second = first.copy(lat = first.lat + 25.0 / RadarGeo.METERS_PER_DEG, source = RadarCamera.Source.ANTT)
+        val group = RadarSources.merge(listOf(first), listOf(second)).single()
+        val third = first.copy(lat = first.lat + 50.0 / RadarGeo.METERS_PER_DEG)
+        assertTrue(RadarMerge.pair(listOf(third), listOf(group), RadarSources.MERGE_RADIUS_M, 60f,
+            originalPositions = true).isEmpty())
     }
 
     @Test
     fun `radar file round-trips`() {
         val cams = listOf(
             RadarCamera(-22.929078, -43.092103, 60, 210f, RadarCamera.Source.OSM),
-            RadarCamera(-23.1, -46.5, null, null, RadarCamera.Source.OSM)
+            RadarCamera(-23.1, -46.5, null, null, RadarCamera.Source.OSM,
+                bidirectional = true, directionBasis = RadarCamera.DirectionBasis.OSM_WAY_ORIENTATION)
         )
         val bytes = RadarFile.encode(RadarFile.Contents(RadarCamera.Source.OSM, "2026-10-18T00:00:00Z", cams))
         val back = RadarFile.decode(bytes.inputStream())

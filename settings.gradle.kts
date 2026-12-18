@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "HavalShisuku"
 include(":app")
+include(":camera-native")
  

@@ -92,6 +92,7 @@ object VirtualTelemetryManager {
             "app.display.3.active_app_icon" -> getActiveAppIconBase64(context, 3)
             "app.launcher.apps" -> getLauncherAppsJson(context)
             "app.androidauto.session" -> br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.currentSessionValue()
+            "app.carplay.session" -> br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.currentSessionValue()
             "app.navigation.directions" -> br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.snapshotDirectionsJson()
             "app.navigation.radar" -> br.com.redesurftank.havalshisuku.radar.RadarManager.snapshotJson()
             else -> ""

@@ -4,7 +4,6 @@
     var root = document.getElementById("apex-gt");
     if (!root) return;
 
-    var FUEL_TANK_LITERS = 55;
     var display = window.ApexDisplay ? window.ApexDisplay.create({ root: root }) : null;
     var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display }) : null;
     var speedCalibration = window.ApexSpeed ? window.ApexSpeed.create() : null;
@@ -19,15 +18,18 @@
     // responde com aaClusterInDash quando a Surface do mapa está anexada.
     var AA_SESSION_KEY = "app.androidauto.session";
     var lastAaSession = null;
+    // O mesmo pedido para o CarPlay; o host responde com carPlayClusterInDash.
+    var CARPLAY_SESSION_KEY = "app.carplay.session";
+    var lastCarPlaySession = null;
     var receivedKeys = Object.create(null);
     var canonicalFields = Object.create(null);
     var lastGaugeReading = null;
     var state = {
         speed: null, rpm: null, odometer: null, gear: null,
         driveMode: null, propulsionMode: null, insideTemp: null, outsideTemp: null,
-        tempUnit: null, fuel: null, battery: null, fuelRange: null, batteryRange: null,
+        tempUnit: null, fuel: null, fuelTank: 60, battery: null, fuelRange: null, batteryRange: null,
         trip: null, consumption: null, voltage: null, current: null,
-        carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, projectionPreparingD3: false
+        carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, carPlayClusterInDash: false, projectionPreparingD3: false
     };
     var keys = {
         "car.basic.vehicle_speed": "speed",
@@ -52,6 +54,7 @@
         "carPlayInDash": "carPlayInDash",
         "projectionMirrorInDash": "projectionMirrorInDash",
         "aaClusterInDash": "aaClusterInDash",
+        "carPlayClusterInDash": "carPlayClusterInDash",
         "projectionPreparingD3": "projectionPreparingD3"
     };
     // Legacy aliases are only a fallback before the field's canonical reading.
@@ -61,7 +64,7 @@
     var aliases = {
         carSpeed: "speed", engineRPM: "rpm", odometer: "odometer", gearState: "gear",
         drivingMode: "driveMode", evMode: "propulsionMode", inside_temp: "insideTemp",
-        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel",
+        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel", fuelTankLiters: "fuelTank",
         batteryPercent: "battery", fuelRange: "fuelRange", batteryRange: "batteryRange"
     };
     var gearLabels = { "0": "N", "1": "N", "2": "D", "3": "P", "4": "R" };
@@ -149,7 +152,7 @@
         text("engine-rpm", format(state.rpm));
         if (elements["rpm-readout"]) elements["rpm-readout"].hidden = state.rpm === null || state.rpm <= 0;
         text("fuel-percent", state.fuel === null ? "--" : format(state.fuel) + "%");
-        text("fuel-liters", format(state.fuel === null ? null : state.fuel * FUEL_TANK_LITERS / 100, 1));
+        text("fuel-liters", format(state.fuel === null ? null : state.fuel * state.fuelTank / 100, 1));
         text("fuel-range", format(state.fuelRange));
         fill("fuel-fill", state.fuel);
         text("battery-percent", state.battery === null ? "--" : format(state.battery) + "%");
@@ -161,7 +164,7 @@
         text("consumption-unit", state.consumption === 0 ? "L/100 km" : "km/L");
         text("total-range", format(Number.isFinite(totalRange) ? totalRange : null));
         root.classList.toggle("is-regenerating", power !== null && power < 0);
-        root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash);
+        root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash || state.carPlayClusterInDash);
         root.classList.toggle("projection-preparing", state.projectionPreparingD3);
         if (!lastGaugeReading || lastGaugeReading.speed !== shownSpeed || lastGaugeReading.power !== power) {
             lastGaugeReading = { speed: shownSpeed, power: power };
@@ -184,6 +187,11 @@
         if (key === AA_SESSION_KEY) {
             receivedKeys[key] = true;
             requestAaClusterMap(value);
+            return;
+        }
+        if (key === CARPLAY_SESSION_KEY) {
+            receivedKeys[key] = true;
+            requestCarPlayClusterMap(value);
             return;
         }
         if (display) display.update(key, value, allowAliases);
@@ -210,7 +218,7 @@
             receivedKeys[key] = true;
             canonicalFields[field] = true;
         } else if (canonicalFields[field]) return;
-        if (field === "carPlayInDash" || field === "projectionMirrorInDash" || field === "aaClusterInDash" || field === "projectionPreparingD3") value = booleanValue(value);
+        if (field === "carPlayInDash" || field === "projectionMirrorInDash" || field === "aaClusterInDash" || field === "carPlayClusterInDash" || field === "projectionPreparingD3") value = booleanValue(value);
         else if (field === "gear") value = enumValue(value, gearLabels);
         else if (field === "driveMode") value = enumValue(value, driveLabels);
         else if (field === "propulsionMode") {
@@ -226,6 +234,7 @@
             if ((field === "insideTemp" || field === "outsideTemp") && (value === -1 || value === 255)) value = null;
             if (field !== "insideTemp" && field !== "outsideTemp" && field !== "current" && value !== null && value < 0) value = null;
             if ((field === "fuel" || field === "battery") && value !== null && value > 100) value = null;
+            if (field === "fuelTank" && !(value > 0)) return;
         }
         if (state[field] === value) return;
         state[field] = value;
@@ -241,6 +250,15 @@
         }
     }
 
+    function requestCarPlayClusterMap(value) {
+        var session = String(value == null ? "" : value).trim().toLowerCase();
+        if (session === lastCarPlaySession) return;
+        lastCarPlaySession = session;
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === "function") {
+            try { window.Android.setCarPlayClusterMapEnabled(session === "active"); } catch (error) {}
+        }
+    }
+
     function subscribe() {
         var bridge = window.Android;
         if (!bridge || typeof bridge.subscribe !== "function") return;
@@ -251,7 +269,7 @@
         if (!Array.isArray(available)) return;
         var preferenceKeys = (display ? display.keys : [])
             .concat(speedCalibration ? speedCalibration.preferenceKeys : [], projection ? projection.preferenceKeys : []);
-        var requestedKeys = Object.keys(keys).concat([AA_SESSION_KEY], tbt ? tbt.keys : [], menus ? menus.keys : [], preferenceKeys);
+        var requestedKeys = Object.keys(keys).concat([AA_SESSION_KEY, CARPLAY_SESSION_KEY], tbt ? tbt.keys : [], menus ? menus.keys : [], preferenceKeys);
         subscribedKeys = requestedKeys.filter(function (key, index) {
             return requestedKeys.indexOf(key) === index && (available.indexOf(key) !== -1 || preferenceKeys.indexOf(key) !== -1);
         });

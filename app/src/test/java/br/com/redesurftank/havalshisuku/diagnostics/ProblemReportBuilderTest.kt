@@ -64,6 +64,16 @@ class ProblemReportBuilderTest {
     }
 
     @Test
+    fun keepsOptInRadarDiagnosticsOutOfProblemReports() {
+        val prefix = "2026-01-01 00:00:00.000 +0000 epochMs=1 elapsedMs=1 event="
+        val kept = listOf("webview_console", "android_auto_state", "radar_alert").map { prefix + it }
+        val local = listOf("radar_passage", "radar_decision", "radar_candidate_decision",
+            "radar_runtime_timing", "radar_database_prepare").map { prefix + it + " test_value=1" }
+        val filtered = ProblemReportBuilder.withoutLocalRadarDiagnostics((kept + local).joinToString("\n"))
+        assertEquals(kept.joinToString("\n"), filtered)
+    }
+
+    @Test
     fun buildsCombinedLogExcerptWithDailyLogAndLogcatSnapshot() {
         val excerpt =
                 ProblemReportBuilder.buildCombinedLogExcerpt(

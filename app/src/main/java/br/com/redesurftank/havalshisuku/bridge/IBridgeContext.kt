@@ -19,8 +19,21 @@ interface IBridgeContext {
     fun saveClusterDisplay(value: String)
     fun updateHeartbeat()
     fun refreshDisplayBounds()
+    /** `setClusterCamera` (bridge 1.0.4): the car camera under the theme, in cluster pixels. */
+    fun setClusterCamera(visible: Boolean, view: String, x: Int, y: Int, width: Int, height: Int) {}
     fun setNativeMaskState(maskName: String, visible: Boolean) {}
     fun setNativeMasksConfig(jsonConfig: String) {}
     fun getExtendedTelemetryValue(key: String): String? = null
     fun onThemeSubscriptionsChanged() {}
+    /**
+     * True while the host card replaces this theme's own card ("Permitir que o tema use o próprio
+     * card" off): the theme then reads the directions as inactive and hides its card.
+     */
+    fun themeTurnByTurnReplaced(): Boolean = false
+    /** `getTurnByTurnHost()` answer (bridge 1.0.3). Default: the theme draws its own card. */
+    fun turnByTurnHostJson(): String =
+        br.com.redesurftank.havalshisuku.projectors.TbtHostCardPolicy.hostStateJson(
+            br.com.redesurftank.havalshisuku.models.TbtOwner.THEME,
+            true
+        )
 }

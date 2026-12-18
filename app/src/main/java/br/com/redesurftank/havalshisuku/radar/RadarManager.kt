@@ -1,9 +1,7 @@
 package br.com.redesurftank.havalshisuku.radar
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,7 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.hud.HudOverlayController
@@ -28,7 +25,7 @@ import kotlin.math.roundToInt
 /**
  * Radar alert runtime: GPS fixes from the head unit's own receiver (1 Hz, with speed and
  * course) go through [RadarAlertEngine]; the result is published on [KEY] for the cluster
- * themes, handed to the HUD overlay and turned into sounds. Everything runs on one thread.
+ * themes, handed to the HUD overlay and turned into sounds. Database preparation has its own worker.
  *
  * Started by ServiceManager once the car services are up; switched on and off from the
  * settings ([applyConfig]). Off by default: nothing listens to the GPS until the owner enables it.
@@ -46,6 +43,16 @@ object RadarManager {
     private val thread = HandlerThread("Radar").apply { start() }
     private val handler = Handler(thread.looper)
     private val engine = RadarAlertEngine()
+    private val passageTracker = RadarPassageTracker()
+    private val decisionGate = RadarDecisionDiagnostics.Gate()
+    private val runtimeMetrics = RadarRuntimeMetrics()
+    private var diagnosticCaptureActive = false
+    private var diagnosticSample = 0L
+    private val databaseWorker = RadarDatabaseWorker()
+    private var databaseLoadPending = false
+    private var updateAfterLoad = false
+    @Volatile var databaseLoadError = false
+        private set
 
     @Volatile private var config: RadarConfig = RadarConfig()
     @Volatile private var carSpeedKmh: Double? = null
@@ -79,7 +86,6 @@ object RadarManager {
         handler.post {
             if (started) return@post
             started = true
-            RadarRepository.load(context)
             apply(RadarSettings.load())
         }
     }
@@ -89,31 +95,85 @@ object RadarManager {
         handler.post { apply(newConfig) }
     }
 
+    /** The settings screen can request counts while the feature is disabled. */
+    fun ensureDatabaseLoaded() {
+        handler.post { ensureDatabase() }
+    }
+
+    private fun ensureDatabase() {
+        if (RadarRepository.index != null) {
+            startPendingUpdate()
+            return
+        }
+        if (databaseLoadPending) return
+        databaseLoadPending = true
+        databaseLoadError = false
+        val measurePreparation = diagnosticCaptureEnabled()
+        databaseWorker.submit({ RadarRepository.loadIfNeeded(context) }) { completion ->
+            handler.post {
+                if (measurePreparation && diagnosticCaptureEnabled()) {
+                    ClusterPersistentEventLogger.log("radar_database_prepare", mapOf(
+                        "reason" to "initial_load", "queue_ms" to completion.queueMs, "work_ms" to completion.workMs,
+                        "ok" to (completion.failure == null), "ready" to (RadarRepository.index != null)
+                    ))
+                }
+                databaseLoadPending = false
+                databaseLoadError = completion.failure != null && RadarRepository.index == null
+                if (databaseLoadError) Log.w(TAG, "initial radar preparation failed", completion.failure)
+                // Allow downloads to recover the database if neither cached nor bundled data opened.
+                startPendingUpdate()
+            }
+        }
+    }
+
+    private fun startPendingUpdate() {
+        if (!updateAfterLoad) return
+        updateAfterLoad = false
+        if (config.enabled) RadarUpdater.maybeUpdate(force = false)
+    }
+
     /** Current theme JSON, for a theme subscribing after the last change. */
     fun snapshotJson(): String = lastJson
 
     private fun apply(newConfig: RadarConfig) {
         val wasEnabled = config.enabled && tracking
+        val previewAlert = lastAlert.takeIf { demoRunning }
+        if (config.diagnosticLoggingEnabled != newConfig.diagnosticLoggingEnabled) resetDiagnostics()
         config = newConfig
-        HudOverlayController.setRadarHudWanted(newConfig.enabled && newConfig.showOnHud)
+        HudOverlayController.setRadarHudWanted(demoRunning || (newConfig.enabled && newConfig.showOnHud))
         if (newConfig.enabled && !wasEnabled) {
             startTracking()
-            RadarUpdater.maybeUpdate(force = false)
+            updateAfterLoad = true
+            ensureDatabase()
         } else if (!newConfig.enabled && wasEnabled) {
             stopTracking()
         }
-        // Re-publish so a toggled HUD / theme output takes effect at once.
-        publish(if (newConfig.enabled) lastAlert else null)
+        if (demoRunning) lastAlert = previewAlert
+        publish(
+            if (newConfig.enabled || demoRunning) lastAlert else null,
+            showHud = demoRunning || newConfig.showOnHud,
+            showTheme = demoRunning || newConfig.showOnTheme
+        )
     }
+
+    /** No location permission yet: [startTracking] again (it was given up on, owner 2026-11-24). */
+    private val retryTracking = Runnable { if (config.enabled) startTracking() }
+    private const val TRACKING_RETRY_MS = 15_000L
+    private var trackingRetries = 0
 
     @SuppressLint("MissingPermission")
     private fun startTracking() {
         if (tracking) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        handler.removeCallbacks(retryTracking)
+        // Granted through Shizuku when it is missing (a fresh install leaves it off).
+        if (!br.com.redesurftank.havalshisuku.utils.LocationPermission.ensure(context, "radar")) {
             Log.w(TAG, "no location permission; radar alert idle")
-            ClusterPersistentEventLogger.log("radar_no_location_permission")
+            if (trackingRetries == 0) ClusterPersistentEventLogger.log("radar_no_location_permission")
+            trackingRetries++
+            handler.postDelayed(retryTracking, TRACKING_RETRY_MS)
             return
         }
+        trackingRetries = 0
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, locationListener, thread.looper)
@@ -125,22 +185,40 @@ object RadarManager {
         speedListener.onDataChanged(KEY_SPEED, ServiceManager.getInstance().getData(KEY_SPEED))
         speedListener.onDataChanged(AndroidAutoTelemetryKeys.DIRECTIONS, ServiceManager.getInstance().peekCachedData(AndroidAutoTelemetryKeys.DIRECTIONS))
         engine.reset()
+        resetDiagnostics()
         tracking = true
         Log.w(TAG, "tracking on (${RadarRepository.status?.total ?: 0} cameras)")
     }
 
     private fun stopTracking() {
+        handler.removeCallbacks(retryTracking)
         if (!tracking) return
         (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locationListener)
         ServiceManager.getInstance().removeDataChangedListener(speedListener)
         engine.reset()
+        resetDiagnostics()
         tracking = false
         lastAlert = null
         Log.w(TAG, "tracking off")
     }
 
+    private fun diagnosticCaptureEnabled(): Boolean = config.diagnosticLoggingEnabled &&
+        runCatching { ClusterPersistentEventLogger.isRadarCaptureEnabled(context) }.getOrDefault(false)
+
+    private fun resetDiagnostics() {
+        passageTracker.reset()
+        decisionGate.reset()
+        runtimeMetrics.reset()
+        diagnosticCaptureActive = false
+    }
+
+    /** The speed on the cluster, the one to hold against the limit. */
+    private fun shownSpeedKmh(): Double? = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(carSpeedKmh)?.toDouble()
+
     private fun onLocation(location: Location) {
-        if (demoRunning) return
+        if (demoRunning || !tracking || !config.enabled) return
+        val capture = diagnosticCaptureEnabled()
+        val entryNs = if (capture) SystemClock.elapsedRealtimeNanos() else 0L
         val fix = RadarAlertEngine.Fix(
             lat = location.latitude,
             lon = location.longitude,
@@ -148,16 +226,72 @@ object RadarManager {
             speedMps = if (location.hasSpeed()) location.speed else null,
             timeMs = SystemClock.elapsedRealtime()
         )
-        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, RadarRepository.index))
+        val index = RadarRepository.index
+        if (!capture) {
+            if (diagnosticCaptureActive) resetDiagnostics()
+            handle(engine.onFix(fix, shownSpeedKmh(), config.engineConfig, index))
+            return
+        }
+
+        diagnosticCaptureActive = true
+        val ageNs = entryNs - location.elapsedRealtimeNanos
+        // A failure of optional passage tracking must leave alert selection available.
+        runCatching {
+            if (location.elapsedRealtimeNanos <= 0 || ageNs !in 0L..5_000_000_000L) passageTracker.reset()
+            else passageTracker.onFix(index, fix.lat, fix.lon, location.elapsedRealtimeNanos / 1_000_000L,
+                if (location.hasAccuracy()) location.accuracy else null, fix.bearing, fix.speedMps)
+                .forEach { ClusterPersistentEventLogger.log("radar_passage", passageTracker.format(it)) }
+        }
+        val passageEndNs = SystemClock.elapsedRealtimeNanos()
+        val diagnosed = decisionGate.admit(fix.timeMs, enabled = true)
+        val update = engine.onFix(fix, shownSpeedKmh(), config.engineConfig, index, diagnostics = diagnosed)
+        val engineEndNs = SystemClock.elapsedRealtimeNanos()
+        handle(update)
+        val dispatchEndNs = SystemClock.elapsedRealtimeNanos()
+        runCatching {
+            recordDecision(update, fix, location, ageNs)
+            runtimeMetrics.record(entryNs, location.elapsedRealtimeNanos, engineEndNs - passageEndNs,
+                passageEndNs - entryNs, dispatchEndNs - engineEndNs,
+                SystemClock.elapsedRealtimeNanos() - entryNs, dispatchEndNs, diagnosed)
+                ?.let { ClusterPersistentEventLogger.log("radar_runtime_timing", it) }
+        }
+    }
+
+    private fun recordDecision(update: RadarAlertEngine.Update, fix: RadarAlertEngine.Fix, location: Location, ageNs: Long) {
+        val frame = update.diagnostics ?: return
+        val sample = ++diagnosticSample
+        val alert = update.alert
+        val tbtFirst = alert != null && RadarPriority.tbtFirst(nav, alert.distanceM)
+        fun destination(enabled: Boolean): String = when {
+            !enabled -> "disabled"
+            alert == null -> "no_target"
+            tbtFirst -> "tbt_priority"
+            else -> "shown"
+        }
+        ClusterPersistentEventLogger.log("radar_decision", mapOf(
+            "sample" to sample, "state" to frame.state,
+            "evaluated" to frame.nearby, "reported" to frame.candidates.size,
+            "heading_source" to frame.headingSource, "gps_bearing_present" to location.hasBearing(),
+            "gps_speed_present" to location.hasSpeed(),
+            "fix_age_ms" to (ageNs / 1_000_000L).takeIf { ageNs >= 0L && location.elapsedRealtimeNanos > 0 },
+            "gps_accuracy_m" to location.accuracy.takeIf { location.hasAccuracy() && it.isFinite() }?.roundToInt(),
+            "passage_dropped_candidates" to passageTracker.droppedCandidates, "engine_target" to (alert != null),
+            "hud" to destination(config.showOnHud), "panel" to destination(config.showOnTheme),
+            "sound_only_over_limit" to config.soundOnlyOverLimit
+        ))
+        frame.candidates.forEachIndexed { slot, candidate ->
+            val fields = RadarDecisionDiagnostics.candidateFields(frame, candidate, slot, fix, candidate.camera == alert?.camera)
+            ClusterPersistentEventLogger.log("radar_candidate_decision", fields + ("sample" to sample))
+        }
     }
 
     private fun handle(update: RadarAlertEngine.Update, demo: Boolean = false) {
         val alert = update.alert
         // A maneuver before the camera keeps the TBT slot on the HUD and the theme; the camera's
-        // sound waits until it is shown (RadarSoundGate).
+        // sound waits until TBT yields (RadarSoundGate). Display filters do not gate sounds.
         val tbtFirst = alert != null && RadarPriority.tbtFirst(nav, alert.distanceM)
         val shown = if (tbtFirst) null else alert
-        update.event?.let { event ->
+        update.event?.takeIf { !demo && diagnosticCaptureActive }?.let { event ->
             ClusterPersistentEventLogger.log(
                 "radar_alert",
                 mapOf(
@@ -170,7 +304,7 @@ object RadarManager {
         }
         soundGate.onUpdate(update.event, targeted = alert != null, shown = shown != null)?.let { playFor(it, alert) }
         lastAlert = shown
-        // The demo shows on both outputs, even with the feature off, so it can be tried first.
+        // The demo enables both destinations and honours their display filters.
         if (demo) publish(shown, showHud = true, showTheme = true) else publish(shown)
     }
 
@@ -190,10 +324,11 @@ object RadarManager {
         showHud: Boolean = config.showOnHud,
         showTheme: Boolean = config.showOnTheme
     ) {
+        val outputs = RadarDisplayPolicy.select(alert, config, showHud, showTheme)
         HudOverlayController.onRadar(
-            if (alert != null && showHud) HudOverlayModel.Radar(alert.distanceM, alert.limitKmh, alert.over) else null
+            outputs.hud?.let { HudOverlayModel.Radar(it.distanceM, it.limitKmh, it.over) }
         )
-        val json = if (alert != null && showTheme) toJson(alert) else INACTIVE_JSON
+        val json = outputs.theme?.let(::toJson) ?: INACTIVE_JSON
         if (json == lastJson) return
         lastJson = json
         ServiceManager.getInstance().dispatchTelemetryOnly(KEY, json)
@@ -233,6 +368,7 @@ object RadarManager {
             demoMeters = 0.0
             demoOver = over
             demoTicks = 0
+            resetDiagnostics()
             demoRunning = true
             HudOverlayController.setRadarHudWanted(true)
             demoTick.run()

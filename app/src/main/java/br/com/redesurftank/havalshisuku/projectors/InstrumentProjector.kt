@@ -418,6 +418,12 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
             signalD1Ready()
             return
         }
+        // Local copy saved on an earlier download: no network, works before unlock and offline.
+        if (shared is ClusterBackgroundSync.StillBackground.FromFile &&
+                loadFileBackground(shared.file.absolutePath)) {
+            signalD1Ready()
+            return
+        }
 
         ClusterBackgroundSync.markD1NotReady(identity)
         try {

@@ -3,7 +3,13 @@ import { div } from '../../../../shared/utils/createElement.js';
 
 /**
  * Traction indicator for the bottom bar, between the temperature readout
- * and the fuel gauge. Hidden by the `showTractionIcon` theme config.
+ * and the fuel gauge. The `tractionIconStyle` theme config picks what it shows
+ * (main.js turns it into a traction-style-* class on the app container):
+ *   Carro - the drawing below
+ *   Texto - FWD / RWD / AWD while driving, REG while only recovering energy
+ *   4x4   - "4x4" only while both axles drive, nothing otherwise
+ *   Nenhum - hidden
+ * All three are fed by the same render, so switching styles needs no re-subscribe.
  *
  * Reads left to right as `I-[||||]-I`, front of the car on the left, with the
  * engine sitting between the front axle's two tyres rather than ahead of it:
@@ -64,6 +70,19 @@ function svg(tag, attrs) {
     const el = document.createElementNS(SVG_NS, tag);
     Object.keys(attrs || {}).forEach((k) => el.setAttribute(k, attrs[k]));
     return el;
+}
+
+/**
+ * Text for the "Texto" style. Driving wins over regen when one axle drives and
+ * the other recovers, because "which wheels push the car" is what the label is
+ * for. Idle reads as nothing rather than a stale label.
+ */
+export function tractionLabel(front, rear) {
+    if (front === 'consume' && rear === 'consume') return 'AWD';
+    if (front === 'consume') return 'FWD';
+    if (rear === 'consume') return 'RWD';
+    if (front === 'regen' || rear === 'regen') return 'REG';
+    return '';
 }
 
 /** `1` -> 'consume', `-1` -> 'regen', anything else -> '' (idle). */
@@ -167,6 +186,13 @@ export function createPowerFlowIcon() {
     root.appendChild(battery.group);
     container.appendChild(root);
 
+    // "Texto" and "4x4" styles. Always in the DOM; the stylesheet shows the one
+    // the traction-style-* class asks for, so a style change is a class swap.
+    const textLabel = div({ className: 'pf-text' });
+    const fourByFour = div({ className: 'pf-4x4', children: ['4x4'] });
+    container.appendChild(textLabel);
+    container.appendChild(fourByFour);
+
     let lastFlowSignature = null;
     let lastBatterySignature = null;
 
@@ -196,6 +222,11 @@ export function createPowerFlowIcon() {
         const engineClass = state === 'regen' && ice ? ' regen' : ice ? ' on' : '';
         engine.setAttribute('class', `pf-engine${engineClass}`);
         container.setAttribute('data-tone', state);
+
+        const label = tractionLabel(front, rear);
+        textLabel.textContent = label;
+        textLabel.className = label === 'REG' ? 'pf-text regen' : 'pf-text';
+        fourByFour.classList.toggle('on', label === 'AWD');
     };
 
     const renderBattery = () => {

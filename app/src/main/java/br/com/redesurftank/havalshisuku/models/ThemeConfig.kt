@@ -12,5 +12,12 @@ data class ThemeConfig(
      * default "Geral" tab, which is what every theme written before <group> existed
      * gets - see ThemeSettingsDialog.
      */
-    val group: String = ""
+    val group: String = "",
+    /**
+     * Optional picture per option (theme.xml <optionImages>, comma separated, same
+     * order as <options>, files in the theme folder; animated WebP/GIF play). When
+     * every option has one, the settings dialog draws picture buttons instead of
+     * text pills. Older app builds ignore the tag and keep the text pills.
+     */
+    val optionImages: List<String> = emptyList()
 )

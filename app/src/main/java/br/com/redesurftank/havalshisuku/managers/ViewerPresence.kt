@@ -95,11 +95,15 @@ object ViewerPresence {
         return cached
     }
 
-    /** Shorthand for the common case. @see ViewerPresencePolicy for the levels. */
-    fun supports(minApiLevel: Int): Boolean = cached.supports(minApiLevel)
+    /**
+     * Shorthand for the common case. @see ViewerPresencePolicy for the levels. Primed like [status]:
+     * the stream hub asked through here before [start] and refused the viewer for a whole trip
+     * (car 2026-12-02 18:52, after an Impulse install).
+     */
+    fun supports(minApiLevel: Int): Boolean = status().supports(minApiLevel)
 
     /** True when the viewer is installed at all, disabled or not. */
-    fun isInstalled(): Boolean = cached.installed
+    fun isInstalled(): Boolean = status().installed
 
     /**
      * Starts watching. Safe to call more than once.

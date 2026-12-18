@@ -8,6 +8,56 @@ export const TBT_TURN_SVGS = {
     FORK: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9.78 11.16l-1.42 1.42a7.3 7.3 0 0 1-1.79-2.94l1.94-.49c.32.89.77 1.5 1.27 2.01M11 6L7 2L3 6h3.02c.02.81.08 1.54.19 2.17l1.94-.49C8.08 7.2 8.03 6.63 8.02 6zm10 0l-4-4l-4 4h2.99c-.1 3.68-1.28 4.75-2.54 5.88c-.5.44-1.01.92-1.45 1.55c-.34-.49-.73-.88-1.13-1.24L9.46 13.6c.93.85 1.54 1.54 1.54 3.4v5h2v-5c0-2.02.71-2.66 1.79-3.63c1.38-1.24 3.08-2.78 3.2-7.37z"/></svg>'
 };
 
+/**
+ * Plain turns of a given sharpness, drawn at the same angle as the HUD arrow
+ * (HudArArrow.angleFor) so the cluster card, the HUD and the phone map agree.
+ * Degrees from straight ahead, positive to the right. 90° turns keep the
+ * TURN_LEFT / TURN_RIGHT artwork above.
+ */
+export const TBT_TURN_ANGLES = {
+    SLIGHT_RIGHT: 45,
+    SLIGHT_LEFT: -45,
+    SHARP_RIGHT: 135,
+    SHARP_LEFT: -135,
+    KEEP_RIGHT: 25,
+    KEEP_LEFT: -25,
+    OFF_RAMP_RIGHT: 35,
+    OFF_RAMP_LEFT: -35
+};
+
+/**
+ * A turn arrow bent at [angle] degrees, built like the TURN_* artwork: one thick
+ * rounded shaft (stem, then the turn) and a filled head, so the set reads as one
+ * family. Sharp turns (> 90°) run out sideways first and hook back down, so the
+ * head clears the stem.
+ */
+export function angledTurnSvg(angle) {
+    const a = Math.max(-170, Math.min(170, Number(angle) || 0));
+    const side = Math.sign(a) || 1;
+    const sharp = Math.abs(a) > 90;
+    const rad = (a * Math.PI) / 180;
+    const dx = Math.sin(rad);
+    const dy = -Math.cos(rad);
+    const r = (v) => Math.round(v * 100) / 100;
+    // Stem bottom, bend, and (sharp only) the sideways run before the hook.
+    const points = sharp
+        ? [[12 - side * 5, 20], [12 - side * 5, 7], [12 + side * 1, 7]]
+        : [[12, 20], [12, 12.5]];
+    const [bx, by] = points[points.length - 1];
+    const run = sharp ? 4.2 : 5.2;
+    const ex = bx + run * dx;
+    const ey = by + run * dy;
+    points.push([ex, ey]);
+    // Head: 6 long, 10.4 wide (half 5.2), like TURN_* heads.
+    const tip = [ex + 6 * dx, ey + 6 * dy];
+    const left = [ex - 5.2 * dy, ey + 5.2 * dx];
+    const right = [ex + 5.2 * dy, ey - 5.2 * dx];
+    const line = points.map(([x, y]) => `${r(x)},${r(y)}`).join(' ');
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">' +
+        `<polyline points="${line}" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round"/>` +
+        `<path d="M${r(tip[0])},${r(tip[1])}L${r(left[0])},${r(left[1])}L${r(right[0])},${r(right[1])}Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+}
+
 export const TBT_TURN_GLYPHS = {
     TURN_RIGHT: '↱',
     TURN_LEFT: '↰',
@@ -139,13 +189,13 @@ export function formatArrivalClock(remainingS, now = new Date(), etaClock) {
  * missed the table and fell through to the generic arrow — a NAME_CHANGE, which
  * should read as "carry straight on", drew a plain chevron.
  *
- * Dedicated artwork for the slight / sharp / ramp variants is still worth doing;
- * until then they resolve to the nearest shape that exists.
+ * Slight / sharp / keep / off-ramp turns draw at the HUD's angle (TBT_TURN_ANGLES);
+ * the rest resolve to the nearest shape that exists.
  */
 export function resolveTurnIcon(turn) {
     const token = String(turn || '').toUpperCase();
     if (!token) return '';
-    if (TBT_TURN_SVGS[token] || TBT_TURN_GLYPHS[token]) return token;
+    if (TBT_TURN_SVGS[token] || TBT_TURN_GLYPHS[token] || TBT_TURN_ANGLES[token] != null) return token;
     // Carrying on along the same road, or departing, reads as straight ahead.
     if (token === 'NAME_CHANGE' || token === 'DEPART') return 'STRAIGHT';
     if (token.startsWith('U_TURN')) return 'U_TURN';

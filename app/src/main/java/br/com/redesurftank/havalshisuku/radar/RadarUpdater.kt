@@ -20,7 +20,7 @@ import java.util.TimeZone
  */
 object RadarUpdater {
     private const val TAG = "Radar"
-    const val COOLDOWN_MS = RadarRefresh.DAY_MS
+    const val COOLDOWN_MS = RadarRefresh.BASE_CHECK_INTERVAL_MS
     /** Wait for the car to get online (phone hotspot) before the first try. */
     private const val NETWORK_POLL_MS = 60_000L
     private const val NETWORK_POLL_MAX = 30

@@ -138,7 +138,7 @@ for (const focus of ['temp', 'fan']) {
     }
 }
 assert(minimalist.includes("window.removeEventListener('cluster-ac-focus-bridge-ready', rehydrateMockAcFocus);"));
-for (const [name, version] of [['default', '1.4.49'], ['minimalist', '1.0.9'], ['ApexGT', '1.0.18']]) {
+for (const [name, version] of [['default', '1.4.55'], ['minimalist', '1.0.17'], ['ApexGT', '1.0.22']]) {
     const manifest = read(`source/v1.0/${name}/theme.xml`);
     assert(manifest.includes(`<version>${version}</version>`));
     assert(manifest.includes('<minBridgeVersion>1.0.2</minBridgeVersion>'));

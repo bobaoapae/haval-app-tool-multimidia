@@ -4,6 +4,7 @@ import { logger } from '../../../../shared/utils/logger.js';
 import { createOdometerInfo } from './display/odometer/odometerInfo.js';
 import { createPowerFlowIcon } from './powerFlowIcon.js';
 import { createTbtCard } from '../../../../shared/tbt/tbtCard.js';
+import { hostOwnsTurnByTurn } from '../../../../shared/tbt/tbtOwner.js';
 
 const fuelIconBase64 = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xLDEyTDUsOVYxNVoiLz48cGF0aCBkPSJNMjIsMTBWOGEyLDIsMCwwLDAtMi0yaC0zVjRhMiwyLDAsMCwwLTItMkg5QTIsMiwwLDAsMCw3LDR2MTZhMiwyLDAsMCwwLDIsMmg4YTIsMiwwLDAsMCw2LTJWMTJoMXY0YTIsMiwwLDAsMCw0LDBWMTBaTTksNGg4djZIOVptOCwxNkg5VjEyaDhaIi8+PC9zdmc+";
 const batteryIconBase64 = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjwhLS0gQm9keSAtLT48cGF0aCBkPSJNMyw2aDE4YzEuMSwwLDIsMC45LDIsMnYxMGMwLDEuMS0wLjksMi0yLDJIM2MtMS4xLDAtMi0wLjktMi0yVjhDMSw2LjksMS45LDYsMyw2eiBNMyw4djEwaDE4VjhIM3oiLz48IS0tIFBvbGVzIC0tPjxyZWN0IHg9IjUiIHk9IjMiIHdpZHRoPSI0IiBoZWlnaHQ9IjMiLz48cmVjdCB4PSIxNSIgeT0iMyIgd2lkdGg9IjQiIGhlaWdodD0iMyIvPjwhLS0gTWludXMgc2lnbiAoLSkgLS0+PHJlY3QgeD0iNiIgeT0iMTIiIHdpZHRoPSI0IiBoZWlnaHQ9IjMiLz48IS0tIFBsdXMgc2lnbiAoKykgLS0+PHBhdGggZD0iTTE2LDEwaC0ydjJoLTJ2MmgydjJoMnYtMmgydi0yaC0yVjEweiIvPjwvc3ZnPg==";
@@ -52,7 +53,7 @@ export function createDashboardInfo() {
     const cardTitle = div({ className: 'dashboard-card-title' });
     const updateCardTitle = () => {
         if (getState('warningActive')) {
-            cardTitle.textContent = 'Alerta';
+            cardTitle.textContent = getState('warningKind') === 'info' ? 'Informação' : 'Alerta';
             cardTitle.style.display = 'flex';
             return;
         }
@@ -368,14 +369,59 @@ export function createDashboardInfo() {
     };
     initRegenBottom(getState('regenMode'));
 
-    // Warning Label (Red label below right circle)
+    // "Dinâmico" regen style: the indicator pulses white -> green while the car is
+    // recovering energy. Only the class is toggled here; the stylesheet runs the pulse
+    // under .regen-style-dynamic, so the other styles never animate.
+    let regenerating = null;
+    const updateRegenActivity = () => {
+        const now = String(getState('powerState') || '') === 'regen';
+        if (now === regenerating) return;
+        regenerating = now;
+        bottomRegenContainer.classList.toggle('regenerating', now);
+    };
+    updateRegenActivity();
+
+    // Warning Label (Red label below right circle). While a warning is up it alternates:
+    // "WARN" for 2 s, then "PRESS" + a back arrow for 3 s (BACK on the wheel dismisses it).
+    const warnText = span({ className: 'warn-text', children: ['WARN'] });
+    const warnPress = span({ className: 'warn-press', children: ['PRESS'] });
+    warnPress.insertAdjacentHTML(
+        'beforeend',
+        '<svg class="warn-back-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+            '<path d="M9 15 4 10l5-5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/></svg>'
+    );
     const warningLabel = div({
         className: 'dashboard-warning-label',
-        children: ['WARN']
+        children: [warnText, warnPress]
     });
     if (!getState('warningActive')) {
         warningLabel.style.display = 'none';
     }
+    // One timer at a time, only while the label shows; no interval keeps ticking when it is hidden.
+    let warnPhaseTimer = null;
+    const stopWarnCycle = () => {
+        if (warnPhaseTimer !== null) clearTimeout(warnPhaseTimer);
+        warnPhaseTimer = null;
+        warningLabel.classList.remove('show-press');
+    };
+    const runWarnPhase = (press) => {
+        warningLabel.classList.toggle('show-press', press);
+        warnPhaseTimer = setTimeout(() => runWarnPhase(!press), press ? 3000 : 2000);
+    };
+    const startWarnCycle = () => {
+        stopWarnCycle();
+        runWarnPhase(false);
+    };
+    if (getState('warningActive')) startWarnCycle();
+    // The host sends warningKind 'info' for notices such as the fuel door being ready:
+    // same label and BACK behaviour, but white and reading INFO instead of the red WARN.
+    const applyWarnKind = () => {
+        const info = getState('warningKind') === 'info';
+        warningLabel.classList.toggle('info', info);
+        warnText.textContent = info ? 'INFO' : 'WARN';
+        updateCardTitle();
+    };
+    applyWarnKind();
 
     // Alert Indicators Wrapper
     const alertIndicatorsContainer = div({ className: 'alert-indicators-container' });
@@ -428,15 +474,15 @@ export function createDashboardInfo() {
     container.appendChild(menuWrapper);
     container.appendChild(cardTitle);
 
-    // Turn-by-turn card, shared with the default theme (shared/tbt/tbtCard.js).
-    const tbtCard = createTbtCard();
-    container.appendChild(tbtCard.element);
-    // "Exibir Card de Navegação" off: the card reads no navigation (the radar still shows).
-    const updateTbtStrip = () => tbtCard.update(
-        getState('showNavigationCard') === false ? { active: false } : getState('navigationDirections')
-    );
+    // Turn-by-turn card, shared with the default theme (shared/tbt/tbtCard.js). When Impulse
+    // draws it (theme.xml <TurnByTurn owner="host"/>, bridge 1.0.3) this theme mounts none.
+    const tbtCard = hostOwnsTurnByTurn(window.Android) ? null : createTbtCard();
+    if (tbtCard) container.appendChild(tbtCard.element);
+    const updateTbtStrip = () => {
+        if (tbtCard) tbtCard.update(getState('navigationDirections'));
+    };
     updateTbtStrip();
-    tbtCard.setRadar(getState('radarAlert'));
+    if (tbtCard) tbtCard.setRadar(getState('radarAlert'));
 
     const clockInterval = setInterval(() => {
         const now = new Date();
@@ -500,11 +546,13 @@ export function createDashboardInfo() {
     const subscriptions = [
         subscribe('cardId', updateCardTitle),
         subscribe('navigationDirections', updateTbtStrip),
-        subscribe('showNavigationCard', updateTbtStrip),
-        subscribe('radarAlert', radar => tbtCard.setRadar(radar)),
+        subscribe('radarAlert', radar => {
+            if (tbtCard) tbtCard.setRadar(radar);
+        }),
         subscribe('projectionMirrorInDash', updateTbtStrip),
         subscribe('carPlayInDash', updateTbtStrip),
         subscribe('aaClusterInDash', updateTbtStrip),
+        subscribe('carPlayClusterInDash', updateTbtStrip),
         subscribe('projectionPreparingD3', updateTbtStrip),
         subscribe('clockTime', val => {
             clock.textContent = val;
@@ -525,6 +573,7 @@ export function createDashboardInfo() {
             else if (val === 'Baixo') position = 1;
             bottomRegenBarContainer.setAttribute('data-active-level', position);
         }),
+        subscribe('powerState', updateRegenActivity),
         subscribe('evMode', val => updateBottomEv(val)),
         subscribe('carSpeed', val => {
             speedValue.textContent = val;
@@ -555,6 +604,8 @@ export function createDashboardInfo() {
         subscribe('warningActive', val => {
             logger.log('[DashboardInfo Light] warningActive changed to:', val);
             warningLabel.style.display = val ? 'block' : 'none';
+            if (val) startWarnCycle();
+            else stopWarnCycle();
             updateCardTitle();
             // Unconditional console: production logger is DEBUG-gated; host routes this
             // into cluster-diagnostics (event=webview_console) for warn-dismiss latency.
@@ -562,6 +613,7 @@ export function createDashboardInfo() {
                 `[warn-diag] WARN label redraw active=${!!val} display=${warningLabel.style.display} t=${Date.now()}`
             );
         }),
+        subscribe('warningKind', applyWarnKind),
         subscribe('bsdLeft', val => bsdLeftIndicator.style.display = val ? 'block' : 'none'),
         subscribe('bsdRight', val => bsdRightIndicator.style.display = val ? 'block' : 'none'),
         subscribe('tripAnalysisActive', val => tripAnalysisIndicator.style.display = val ? 'flex' : 'none'),
@@ -629,6 +681,7 @@ export function createDashboardInfo() {
 
     const cleanup = () => {
         clearInterval(clockInterval);
+        stopWarnCycle();
         subscriptions.forEach(unsubscribe => unsubscribe());
         if (odometerCleanup) odometerCleanup();
         if (powerFlowCleanup) powerFlowCleanup();
