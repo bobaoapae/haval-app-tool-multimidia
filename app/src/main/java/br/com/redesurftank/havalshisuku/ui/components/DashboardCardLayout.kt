@@ -50,19 +50,19 @@ internal fun moveDashboardCard(
     return next
 }
 
-internal fun formatDashboardFuelLiters(percent: String): String {
+internal fun formatDashboardFuelLiters(percent: String, capacity: Double = 55.0): String {
     val parsed = percent.toFloatOrNull() ?: return "--"
     if (parsed < 0f || parsed > 100f) return "--"
-    val liters = parsed.coerceIn(0f, 100f) * DASHBOARD_FUEL_TANK_CAPACITY_LITERS / 100f
-    return String.format(Locale.US, "%.1f L", liters)
+    val liters = parsed.coerceIn(0f, 100f) * capacity / 100.0
+    return String.format(Locale.forLanguageTag("pt-BR"), "%.1f L", liters)
 }
 
 internal fun formatDashboardDistance(value: String): String {
     return value.toFloatOrNull()?.roundToInt()?.let { "$it km" } ?: "--"
 }
 
-internal fun formatDashboardFuelLitersAndRange(percent: String, range: String): String {
-    val liters = formatDashboardFuelLiters(percent)
+internal fun formatDashboardFuelLitersAndRange(percent: String, range: String, capacity: Double = 55.0): String {
+    val liters = formatDashboardFuelLiters(percent, capacity)
     val distance = formatDashboardDistance(range)
     return when {
         liters != "--" && distance != "--" -> "$liters - $distance"

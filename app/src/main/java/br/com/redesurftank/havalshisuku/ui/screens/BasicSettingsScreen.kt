@@ -3307,6 +3307,16 @@ fun BasicSettingsTab() {
                                 sliderLabel = "Volume: $volume"
                         ),
                         SettingItem(
+                                title = "Capacidade do tanque de combustível",
+                                group = SettingsGroups.DRIVE,
+                                description = "Automático por modelo ou capacidade manual para estimar a litragem",
+                                checked = false,
+                                onCheckedChange = {},
+                                hideSwitch = true,
+                                alwaysShowCustomContent = true,
+                                customContent = { br.com.redesurftank.havalshisuku.ui.components.FuelTankSettingsContent(prefs) }
+                        ),
+                        SettingItem(
                                 title = "Ajuste de velocidade",
                                 group = SettingsGroups.DRIVE,
                                 description =

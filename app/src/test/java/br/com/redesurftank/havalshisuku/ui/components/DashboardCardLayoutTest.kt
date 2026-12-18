@@ -49,8 +49,10 @@ class DashboardCardLayoutTest {
 
     @Test
     fun formatsFuelLitersAndRangeForDynamicsCard() {
-        assertEquals("27.5 L - 420 km", formatDashboardFuelLitersAndRange("50", "420"))
-        assertEquals("27.5 L", formatDashboardFuelLitersAndRange("50", "--"))
+        assertEquals("27,5 L - 420 km", formatDashboardFuelLitersAndRange("50", "420"))
+        assertEquals("27,5 L", formatDashboardFuelLitersAndRange("50", "--"))
+        assertEquals("30,0 L - 420 km", formatDashboardFuelLitersAndRange("50", "420", 60.0))
+        assertEquals("30,5 L", formatDashboardFuelLitersAndRange("50", "--", 61.0))
         assertEquals("420 km", formatDashboardFuelLitersAndRange("--", "420"))
         assertEquals("--", formatDashboardFuelLitersAndRange("--", "--"))
     }

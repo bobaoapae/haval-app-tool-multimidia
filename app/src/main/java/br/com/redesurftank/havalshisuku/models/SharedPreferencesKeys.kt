@@ -1,6 +1,8 @@
 package br.com.redesurftank.havalshisuku.models
 
 enum class SharedPreferencesKeys(val key: String, val description: String) {
+    FUEL_TANK_CAPACITY_OVERRIDE("fuel_tank_capacity_override", "Capacidade manual do tanque (litros)"),
+    FUEL_TANK_VARIANT("fuel_tank_variant", "Identificador do modelo usado para a capacidade do tanque"),
     DISABLE_MONITORING("disableMonitoring", "Manter desativado monitoramento de distrações"),
     CLOSE_WINDOW_ON_POWER_OFF("closeWindowOnPowerOff", "Fechar janela ao desligar o veículo"),
     CLOSE_SUNROOF_ON_POWER_OFF("closeSunroofOnPowerOff", "Fechar teto solar ao desligar o veículo"),

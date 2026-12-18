@@ -95,7 +95,6 @@ private const val STOCK_SETTINGS_ACTIVITY = "com.android.settings.Settings"
  * the AA rail icon that sits under the bar stays visible and tappable.
  */
 internal const val ANDROID_AUTO_BOTTOM_BAR_LEFT_PASSTHROUGH_PX = 100
-internal const val DASHBOARD_FUEL_TANK_CAPACITY_LITERS = 55f
 private const val DASHBOARD_MEDIA_VOLUME_MIN = 0
 private const val DASHBOARD_MEDIA_VOLUME_MAX = 30
 private const val DASHBOARD_COLLAPSE_DRAG_THRESHOLD_PX = 80f
@@ -6726,7 +6725,12 @@ private fun DashboardSettingsPanel(
                                         detail =
                                                 formatDashboardFuelLitersAndRange(
                                                         snapshot.fuelPercent,
-                                                        snapshot.fuelRange
+                                                        snapshot.fuelRange,
+                                                        rememberFuelTankConfig(
+                                                            androidx.compose.ui.platform.LocalContext.current
+                                                                .createDeviceProtectedStorageContext()
+                                                                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                                                        ).capacityLiters ?: 55.0
                                                 ),
                                         accent = Color(0xFFFFC857),
                                         icon = Icons.Default.LocalGasStation,
