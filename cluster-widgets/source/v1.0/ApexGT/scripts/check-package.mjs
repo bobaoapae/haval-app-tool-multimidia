@@ -20,7 +20,7 @@ assert.doesNotMatch(html, /url\(["']?(?:https?:|\.\.)/);
 assert.doesNotMatch(html, /theme-lab|evPowerKw|setNativeMask|setClusterBackground/);
 assert.match(html, /ApexMenus/);
 assert.match(html, /createAcFocusPreference/);
-assert.match(manifest, /<version>1\.0\.21<\/version>/);
+assert.match(manifest, /<version>1\.0\.22<\/version>/);
 assert.match(manifest, /<TurnByTurn owner="host" x="960" y="130"\/>/);
 assert.match(html, /ApexSpeed/);
 assert.match(html, /ApexProjection/);

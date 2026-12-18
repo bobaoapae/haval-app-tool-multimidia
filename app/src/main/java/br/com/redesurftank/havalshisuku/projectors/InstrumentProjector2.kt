@@ -511,7 +511,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         }
                         if (key == SharedPreferencesKeys.FUEL_TANK_CAPACITY_OVERRIDE.key ||
                             key == SharedPreferencesKeys.FUEL_TANK_VARIANT.key) {
-                            evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters()}')")
+                            evaluateJsIfReady(webView, "control('fuelTankLiters', '${fuelTankLiters()}')")
                         }
                         if (key == SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key) {
                             val unit = getClusterFuelDisplayUnit()
@@ -1922,10 +1922,6 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     }
                     CarConstants.CAR_BASIC_REMAIN_FUEL_PERCENTAGE.value -> {
                         evaluateJsIfReady(webView, "control('fuelPercent', '$value')")
-                        evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters(value)}')")
-                    }
-                    "impulse.cluster_fuel_113" -> {
-                        evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters()}')")
                     }
                     CarConstants.CAR_EV_INFO_CUR_BATTERY_POWER_PERCENTAGE.value -> {
                         evaluateJsIfReady(webView, "control('batteryPercent', '$value')")
@@ -2510,7 +2506,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["batteryRange"] =
                 sm.getData(CarConstants.CAR_EV_INFO_ELECTRIC_MODE_REMAIN_ODOMETER.value) ?: "0"
         br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.requestVariantRefresh(preferences)
-        updates["fuelVolumeLiters"] = clusterFuelLiters()
+        updates["fuelTankLiters"] = fuelTankLiters()
         updates["fuelDisplayUnit"] = getClusterFuelDisplayUnit()
         updates["hideSpeedometerOnMaps"] = getHideSpeedometerOnMaps().toString()
         updates["v2TripInfo"] = getV2TripInfo().toString()
@@ -3347,13 +3343,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 ClusterWarningPolicy.raisesWarningBadge(key, currentWarningValue(key), ::isLampLit)
             }
 
-    private fun clusterFuelLiters(percent: String? = ServiceManager.getInstance()
-        .peekCachedData(CarConstants.CAR_BASIC_REMAIN_FUEL_PERCENTAGE.value)): String {
-        val config = br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.get(preferences)
-        val raw = ServiceManager.getInstance().clusterFuel113
-        val liters = br.com.redesurftank.havalshisuku.utils.FuelTankPolicy.displayLiters(percent?.toDoubleOrNull(), raw, config)
-        return liters?.let { String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f", it) } ?: "--"
-    }
+    /** Tank size for the theme, which turns the fuel percentage into litres like the dashboard card. */
+    private fun fuelTankLiters(): String =
+            br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.get(preferences).capacityLiters.toString()
 
     private fun getClusterFuelDisplayUnit(): String {
         val unit =

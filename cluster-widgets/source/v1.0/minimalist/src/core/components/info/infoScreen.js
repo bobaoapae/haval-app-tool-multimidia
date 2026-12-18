@@ -62,19 +62,18 @@ export function createInfoScreen() {
         if (valEl) valEl.innerHTML = `${Number(val).toFixed(1)}<span class="unit"> ${metric}</span>`;
     };
 
+    // fuelTankLiters comes from the app: the car's model or the owner's manual value.
+    const updateFuel = () => {
+        const tank = Number(getState('fuelTankLiters'));
+        const liters = Math.round((getState('fuelPercent') || 0) * (tank > 0 ? tank : 60) / 100);
+        container.querySelector('#info-fuel-val').innerHTML =
+            `${liters}<span class="unit"> L</span><span class="range">${getState('fuelRange') || 0} km</span>`;
+    };
+
     const subscriptions = [
-        subscribe('fuelPercent', (val) => {
-            const liters = Math.round((val || 0) * 55 / 100);
-            const range = getState('fuelRange') || 0;
-            container.querySelector('#info-fuel-val').innerHTML =
-                `${liters}<span class="unit"> L</span><span class="range">${range} km</span>`;
-        }),
-        subscribe('fuelRange', (val) => {
-            const pct = getState('fuelPercent') || 0;
-            const liters = Math.round(pct * 55 / 100);
-            container.querySelector('#info-fuel-val').innerHTML =
-                `${liters}<span class="unit"> L</span><span class="range">${val || 0} km</span>`;
-        }),
+        subscribe('fuelPercent', updateFuel),
+        subscribe('fuelTankLiters', updateFuel),
+        subscribe('fuelRange', updateFuel),
         subscribe('batteryPercent', (val) => {
             const range = getState('batteryRange') || 0;
             container.querySelector('#info-bat-val').innerHTML =
@@ -110,8 +109,6 @@ export function createInfoScreen() {
     ];
 
     const initData = () => {
-        const fuelPct = getState('fuelPercent') || 0;
-        const fuelRange = getState('fuelRange') || 0;
         const batPct = getState('batteryPercent') || 0;
         const batRange = getState('batteryRange') || 0;
         const odo = getState('odometer') || 0;
@@ -119,8 +116,7 @@ export function createInfoScreen() {
         const pwrAvg = getState('evPowerKwAvg') || 0;
         const consInst = getState('instantEVConsumption') || 0;
 
-        container.querySelector('#info-fuel-val').innerHTML =
-            `${Math.round(fuelPct * 55 / 100)}<span class="unit"> L</span><span class="range">${fuelRange} km</span>`;
+        updateFuel();
         container.querySelector('#info-bat-val').innerHTML =
             `${batPct}<span class="unit"> %</span><span class="range">${batRange} km</span>`;
         container.querySelector('#info-odo-val').innerHTML =

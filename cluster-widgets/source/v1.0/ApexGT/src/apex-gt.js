@@ -4,7 +4,6 @@
     var root = document.getElementById("apex-gt");
     if (!root) return;
 
-    var FUEL_TANK_LITERS = 55;
     var display = window.ApexDisplay ? window.ApexDisplay.create({ root: root }) : null;
     var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display }) : null;
     var speedCalibration = window.ApexSpeed ? window.ApexSpeed.create() : null;
@@ -28,7 +27,7 @@
     var state = {
         speed: null, rpm: null, odometer: null, gear: null,
         driveMode: null, propulsionMode: null, insideTemp: null, outsideTemp: null,
-        tempUnit: null, fuel: null, battery: null, fuelRange: null, batteryRange: null,
+        tempUnit: null, fuel: null, fuelTank: 60, battery: null, fuelRange: null, batteryRange: null,
         trip: null, consumption: null, voltage: null, current: null,
         carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, carPlayClusterInDash: false, projectionPreparingD3: false
     };
@@ -65,7 +64,7 @@
     var aliases = {
         carSpeed: "speed", engineRPM: "rpm", odometer: "odometer", gearState: "gear",
         drivingMode: "driveMode", evMode: "propulsionMode", inside_temp: "insideTemp",
-        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel",
+        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel", fuelTankLiters: "fuelTank",
         batteryPercent: "battery", fuelRange: "fuelRange", batteryRange: "batteryRange"
     };
     var gearLabels = { "0": "N", "1": "N", "2": "D", "3": "P", "4": "R" };
@@ -153,7 +152,7 @@
         text("engine-rpm", format(state.rpm));
         if (elements["rpm-readout"]) elements["rpm-readout"].hidden = state.rpm === null || state.rpm <= 0;
         text("fuel-percent", state.fuel === null ? "--" : format(state.fuel) + "%");
-        text("fuel-liters", format(state.fuel === null ? null : state.fuel * FUEL_TANK_LITERS / 100, 1));
+        text("fuel-liters", format(state.fuel === null ? null : state.fuel * state.fuelTank / 100, 1));
         text("fuel-range", format(state.fuelRange));
         fill("fuel-fill", state.fuel);
         text("battery-percent", state.battery === null ? "--" : format(state.battery) + "%");
@@ -235,6 +234,7 @@
             if ((field === "insideTemp" || field === "outsideTemp") && (value === -1 || value === 255)) value = null;
             if (field !== "insideTemp" && field !== "outsideTemp" && field !== "current" && value !== null && value < 0) value = null;
             if ((field === "fuel" || field === "battery") && value !== null && value > 100) value = null;
+            if (field === "fuelTank" && !(value > 0)) return;
         }
         if (state[field] === value) return;
         state[field] = value;

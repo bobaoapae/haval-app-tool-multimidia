@@ -128,6 +128,7 @@ var stateManager = new StateManager({
     brightness: 100,
     fuelRange: 0,
     fuelPercent: 0,
+    fuelTankLiters: 60,
     fuelDisplayUnit: 'liters',
     batteryRange: 0,
     batteryPercent: 0,

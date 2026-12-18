@@ -1,5 +1,6 @@
 package br.com.redesurftank.havalshisuku.ui.components
 
+import br.com.redesurftank.havalshisuku.utils.FuelTankPolicy
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -50,7 +51,7 @@ internal fun moveDashboardCard(
     return next
 }
 
-internal fun formatDashboardFuelLiters(percent: String, capacity: Double = 55.0): String {
+internal fun formatDashboardFuelLiters(percent: String, capacity: Double = FuelTankPolicy.DEFAULT_LITERS): String {
     val parsed = percent.toFloatOrNull() ?: return "--"
     if (parsed < 0f || parsed > 100f) return "--"
     val liters = parsed.coerceIn(0f, 100f) * capacity / 100.0
@@ -61,7 +62,7 @@ internal fun formatDashboardDistance(value: String): String {
     return value.toFloatOrNull()?.roundToInt()?.let { "$it km" } ?: "--"
 }
 
-internal fun formatDashboardFuelLitersAndRange(percent: String, range: String, capacity: Double = 55.0): String {
+internal fun formatDashboardFuelLitersAndRange(percent: String, range: String, capacity: Double = FuelTankPolicy.DEFAULT_LITERS): String {
     val liters = formatDashboardFuelLiters(percent, capacity)
     val distance = formatDashboardDistance(range)
     return when {

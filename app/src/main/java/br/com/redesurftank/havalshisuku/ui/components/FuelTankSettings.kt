@@ -50,12 +50,12 @@ internal fun FuelTankSettingsContent(prefs: SharedPreferences) {
     var editing by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var saveError by remember { mutableStateOf(false) }
-    val capacityText = config.capacityLiters?.let { java.text.DecimalFormat("0.###").format(it) }
+    val capacityText = java.text.DecimalFormat("0.###").format(config.capacityLiters)
     val origin = when (config.source) { "manual" -> "Manual"; "automatic" -> "Automático"; else -> "Padrão (modelo não reconhecido)" }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$origin · ${capacityText?.let { "$it L" } ?: "capacidade indisponível"}", color = AppColors.TextPrimary)
+        Text("$origin · $capacityText L", color = AppColors.TextPrimary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { input = capacityText ?: ""; saveError = false; editing = true }) { Text("Definir manualmente") }
+            TextButton(onClick = { input = capacityText; saveError = false; editing = true }) { Text("Definir manualmente") }
             TextButton(onClick = { saveError = !FuelTankConfigStore.resetAutomatic(prefs); FuelTankConfigStore.requestVariantRefresh(prefs) }) { Text("Restaurar automático") }
         }
         if (saveError && !editing) Text("Não foi possível confirmar o salvamento. Tente novamente.", color = MaterialTheme.colorScheme.error)

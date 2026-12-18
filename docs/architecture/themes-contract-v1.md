@@ -31,7 +31,7 @@ Cluster UI is **theme-owned**. The Android host loads a self-contained `app.html
 ### Speed shown by the themes
 
 `VehicleSpeed` is the only speed the app shows: the car's own gauge speed, read over FDBus, with an
-estimate from the SDK speed while that signal is missing. "Ajuste de velocidade" was removed.
+old 1.07 formula on the SDK speed while that signal is missing or late. "Ajuste de velocidade" was removed.
 
 `v1.0` themes multiply `car.basic.vehicle_speed` by about 1.07 (`getAdjustedSpeed`). The bridge
 therefore sends the value for which that formula ends on the gauge speed
@@ -275,6 +275,7 @@ The CarPlay twins of the Android Auto keys above (added 2026-11-22). They are ad
 | Key / method | Values | Notes |
 |---|---|---|
 | `app.carplay.session` | `stopped` \| `active` | CarPlay link, from the OEM CarPlay service's GET_LINK_STATUS (the read the dock uses). Debounced 5 s on drops. Also on `EVENT_CHANGED` / snapshot. |
+| `fuelTankLiters` | number via `control()` | Tank size in litres, from the car's model or the owner's manual value (added 2026-12-18). The theme shows `fuelPercent` × this, the same sum as the dashboard card. Sent in the page-load snapshot and on a change. Default 60 when absent. Additive: older themes ignore it and keep their fixed 55 L. |
 | `carPlayClusterInDash` | boolean via `control()` | The CarPlay map draws on D3 under the theme WebView. Treat exactly like `aaClusterInDash`. Do **not** rewrite persisted `display`. Different from `carPlayInDash`, which means the whole CarPlay activity moved to D3. |
 | `setCarPlayClusterMapEnabled(boolean)` | — | Theme request for the CarPlay map on D3. CarPlay's main screen stays on D0. Check `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`: older hosts lack it. |
 

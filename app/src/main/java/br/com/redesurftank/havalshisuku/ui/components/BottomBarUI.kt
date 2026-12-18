@@ -6736,7 +6736,7 @@ private fun DashboardSettingsPanel(
                                                             androidx.compose.ui.platform.LocalContext.current
                                                                 .createDeviceProtectedStorageContext()
                                                                 .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-                                                        ).capacityLiters ?: 55.0
+                                                        ).capacityLiters
                                                 ),
                                         accent = Color(0xFFFFC857),
                                         icon = Icons.Default.LocalGasStation,
