@@ -435,6 +435,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                         SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key,
                                         SharedPreferencesKeys.VIRTUAL_CLUSTER_THEME.key,
                                         SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key,
+                                        SharedPreferencesKeys.FUEL_TANK_CAPACITY_OVERRIDE.key,
+                                        SharedPreferencesKeys.FUEL_TANK_VARIANT.key,
                                         // Background keys: the theme needs to know
                                         // whether anything opaque is painted behind
                                         // it, so re-push clusterBackground via the
