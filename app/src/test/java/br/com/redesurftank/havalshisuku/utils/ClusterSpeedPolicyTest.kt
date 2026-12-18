@@ -15,6 +15,13 @@ class ClusterSpeedPolicyTest {
         for (shown in 0..300) assertEquals(shown, themeFormula(ClusterSpeedPolicy.themeInput(shown)))
     }
 
+    @Test fun fallbackIsTheFormulaTheThemesAlwaysUsed() {
+        for (tenths in 0..3000) {
+            val raw = tenths / 10.0
+            assertEquals(themeFormula("$raw"), ClusterSpeedPolicy.displayed(raw))
+        }
+    }
+
     @Test fun stoppedStaysExactlyZero() {
         assertEquals("0", ClusterSpeedPolicy.themeInput(0))
         assertEquals(0, ClusterSpeedPolicy.displayed(0.0))

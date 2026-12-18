@@ -10,10 +10,8 @@ object ClusterSpeedPolicy {
     /** "Ajuste de velocidade" was removed; themes still ask for it and must always read it as off. */
     val RETIRED_PREFERENCES = setOf("enableSpeedAdjustment", "speedAdjustmentOffset")
 
-    /** Backup only, while the gauge signal is missing: the gauge speed estimated from the SDK's. */
-    fun displayed(raw: Double): Int =
-        // Ramp the 1.8 km/h correction in from rest over the first 0.5 km/h.
-        (raw * 1.03 + 1.8 * (raw / 0.5).coerceIn(0.0, 1.0)).toInt()
+    /** Fallback only, while the gauge signal is missing or late: the formula the app used before it. */
+    fun displayed(raw: Double): Int = (raw * 1.07 - raw / 180 * 0.02).toInt()
 
     /**
      * The value to send a v1.0 theme so that its built-in formula ends on exactly [shownKmh].

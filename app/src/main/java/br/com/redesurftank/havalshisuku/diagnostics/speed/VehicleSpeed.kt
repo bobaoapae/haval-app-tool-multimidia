@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The one speed the app shows and compares with limits: cluster, themes, HUD, radar and dashboard.
- * It is the car's own gauge speed, with no formula; the SDK estimate only covers a missing signal.
+ * It is the car's own gauge speed, with no formula; the old 1.07 formula only covers a missing signal.
  */
 object VehicleSpeed {
     private val listeners = CopyOnWriteArrayList<Runnable>()
@@ -35,7 +35,7 @@ object VehicleSpeed {
 
     fun current(): Int? = session?.decision?.kmh
 
-    /** [current], or the estimate from the SDK speed [sdkKmh] before the first reading. */
+    /** [current], or the old formula on the SDK speed [sdkKmh] before the first reading. */
     fun shownKmh(sdkKmh: Double?): Int? = current()
         ?: sdkKmh?.takeIf { it in 0.0..300.0 }?.let { ClusterSpeedPolicy.displayed(it) }
 

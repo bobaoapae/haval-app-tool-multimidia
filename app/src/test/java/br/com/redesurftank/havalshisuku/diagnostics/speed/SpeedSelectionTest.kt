@@ -49,17 +49,27 @@ class SpeedSelectionTest {
         assertEquals(69, read(575, feed(575, 6900), 66.0).kmh)
     }
 
-    /** Owner, 2026-11-24: the HUD reads 100 at a real 94 km/h, about 2 % over the SDK estimate. */
-    @Test fun gaugeReadingAboveTheEstimateIsKeptAtEverySpeed() {
+    /** Gauges differ by car: the owner's reads about 1.07x, PR #30's HEV2 about 1.03x + 1.8. */
+    @Test fun healthyGaugeIsKeptAtEverySpeedOnBothKnownCars() {
         var ms = 0L
-        for (tenths in (50..1800) + (1800 downTo 50)) {
-            val raw = tenths / 10.0
-            val gauge = (raw * 1.07).toLong()
-            ms += 100
-            val decision = read(ms, feed(ms, gauge * 100), raw)
-            assertEquals("$raw km/h: ${decision.reason}", "FDBUS", decision.source)
-            assertEquals(gauge.toInt(), decision.kmh)
+        for (car in listOf<(Double) -> Double>({ it * 1.07 }, { it * 1.03 + 1.8 })) {
+            for (tenths in (50..1800) + (1800 downTo 50)) {
+                val raw = tenths / 10.0
+                val gauge = car(raw).toLong()
+                ms += 100
+                val decision = read(ms, feed(ms, gauge * 100), raw)
+                assertEquals("$raw km/h: ${decision.reason}", "FDBUS", decision.source)
+                assertEquals(gauge.toInt(), decision.kmh)
+            }
         }
+    }
+
+    @Test fun oldFormulaCoversALateGaugeThenGivesWayToIt() {
+        assertEquals(100, read(0, GaugeFeed(), 94.0).kmh)
+        assertEquals("SDK", read(5000, GaugeFeed(), 94.0).source)
+        val first = read(5100, feed(5100, 9900), 94.0)
+        assertEquals("FDBUS", first.source)
+        assertEquals(99, first.kmh)
     }
 
     @Test fun frozenGaugeIsStillRejectedWhenTheCarSpeedsUp() {
