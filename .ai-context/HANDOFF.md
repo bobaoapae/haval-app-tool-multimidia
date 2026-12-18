@@ -1,3 +1,10 @@
+# Minimalist camera: Mostrar reduced to two options; guide lines retry — 2026-12-18
+
+- Owner: the side camera sometimes stayed up without "Sempre"; keep it simple. Minimalist 1.0.16: Mostrar = Neste menu (default) / Sempre; the whole row is greyed out and skipped when the camera is not centred (Sempre is centred-only; OK did nothing on the right, owner 2026-12-18). Em curvas / Ponto cego / Ambos removed with `cameraTriggers.js`; a saved old value falls back to Neste menu. Bridge and contract unchanged (the turn light / steering keys stay in the app for other themes).
+- Guide lines late in R: see `docs/architecture/camera-vision.md` (2026-12-18). The write tool repeats the write; failed writes retry after 1 s x3; log gains `tries` / `sinceWantedMs`.
+- Tests: `check-minimalist-camera.mjs`, `CameraGuideLinesTest`, `CameraViewTest`, `CompatTranslationLayerTest`, `:app:assembleDebug` OK. Theme built to `Themes/v1.0/minimalist`. Installed on the car 2026-12-18 (app 09:31, theme 09:42, in P); the owner tested it and asked for the push.
+- Next: read `camera_guide_lines` `sinceWantedMs` after real reverse manoeuvres (not yet read: nothing driven in R since the install).
+
 # Side camera stayed up during the fuel-door popup — 2026-12-14
 
 - Cause: `alarm_his_info_list` is only pushed on a change, so the first 063 after an app start was taken as the baseline and raised no INFO (car, 18:26:53).

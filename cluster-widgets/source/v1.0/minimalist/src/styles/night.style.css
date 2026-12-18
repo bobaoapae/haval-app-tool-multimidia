@@ -5837,15 +5837,6 @@ body.native-mock-enabled .dev-background,
   font-weight: 500;
 }
 
-/* "Mostrar" brought the camera up on the right: whatever screen is in that slot steps aside. */
-.camera-side-called .graph-screen,
-.camera-side-called .info-screen,
-.camera-side-called .regen-screen,
-.camera-side-called .ajustes-screen,
-.camera-side-called .main-container.ac-main {
-  visibility: hidden !important;
-}
-
 /* "Turn-by-turn" while the camera covers the map: the usual card (the host's, or the theme's own on an
    older host) steps aside for "Ocultar" and "Compacto"; the compact line is this theme's own. */
 .camera-tbt-off #impulse-tbt-host,

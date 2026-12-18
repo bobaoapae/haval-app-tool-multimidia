@@ -141,9 +141,16 @@ Limit: the source is ~1056×720 of a soft fisheye shown 1:1; no filter gives "4K
 as the recorder) **and** the car's own camera screen is closed; shown (write 3) when `sys.avm.preview_status` becomes 1
 (reverse gear or the 360° button) and when the last camera user leaves. Rule in `CameraGuideLines.wanted` (unit-tested).
 Written as root through the local telnet: `CLASSPATH=<apk> app_process /system/bin …GuideLinesTool <1|3>`, which writes
-`HUT6_GUID_OVL_DISPLAY_CMD` and waits for the readback (proguard keeps its `main`). 400 ms settle; a failed write retries
-after 30 s; each write is logged to cluster-diagnostics as `camera_guide_lines`. Off with
-`haval_prefs.camera_hide_guide_lines = false` (no UI).
+`HUT6_GUID_OVL_DISPLAY_CMD` and waits for the readback (proguard keeps its `main`). 400 ms settle; each write is logged
+to cluster-diagnostics as `camera_guide_lines`. Off with `haval_prefs.camera_hide_guide_lines = false` (no UI).
+
+**Late lines in reverse (2026-12-18).** Car log 08:49: gear R at :04.3, the first show write ended at :07.2 with the readback
+still "hidden" (the ECU let it go by), the next one, started by the car screen opening, took at :07.8: lines 3.5 s late; with
+no second trigger the retry would have been 30 s. Another R at 08:14 took 0.36 s end to end, so a write is fast when the
+ECU takes it. Now: the tool repeats the write every ~600 ms while the readback has not moved (up to 4 s for a show, 2 s for
+a hide), and a failed write is retried after 1 s, three times, before the 30 s wait (`CameraGuideLines.retryDelayMs`). The
+event gains `tries` and `sinceWantedMs` (change wanted -> confirmed). Whether the ECU takes a repeated write sooner than
+the first is not proven: read `sinceWantedMs` on the next reverse manoeuvres.
 
 Checked on the car 2026-12-12 19:05 (P): camera in use → hidden; 360° screen opened as root → shown after 0.8 s; screen
 closed → hidden after 1.5 s. Not yet seen: a real reverse manoeuvre (lines should be back ~1 s after the screen opens),

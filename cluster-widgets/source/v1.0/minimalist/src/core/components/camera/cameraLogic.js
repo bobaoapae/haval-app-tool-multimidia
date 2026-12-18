@@ -8,9 +8,11 @@ export const CAMERA_MENU_ID = 'option_camera';
 export const CAMERA_OPTIONS = [
     { id: 'camera_source', page: 'main', label: 'Câmera', stateKey: 'cameraSource', values: ['avm360', 'principal', 'ambas'], labels: ['360°', 'Principal', 'Ambas'], centeredOnly: ['ambas'] },
     { id: 'camera_position', page: 'main', label: 'Posição', stateKey: 'cameraPosition', values: ['direita', 'centro'], labels: ['Direita', 'Centro'] },
-    // When the camera is up: on its own menu item, also on its own while turning or with a car in
-    // the blind spot (cameraTriggers.js), or pinned. Pinned only centred ([centeredOnly]).
-    { id: 'camera_show', page: 'main', label: 'Mostrar', stateKey: 'cameraShow', values: ['menu', 'curvas', 'pontocego', 'ambos', 'sempre'], labels: ['Neste menu', 'Em curvas', 'Ponto cego', 'Ambos', 'Sempre'], centeredOnly: ['sempre'] },
+    // When the camera is up: only on its own menu item, or pinned. Pinned only centred, so the whole
+    // option is greyed out (and skipped) on the right: it would have one value.
+    // "Em curvas" / "Ponto cego" / "Ambos" were removed (1.0.16): the camera lingered after them. A
+    // value saved by an older version is not on offer any more and falls back to the default.
+    { id: 'camera_show', page: 'main', label: 'Mostrar', stateKey: 'cameraShow', values: ['menu', 'sempre'], labels: ['Neste menu', 'Sempre'], centeredOnly: ['sempre'], onlyCentered: true },
     { id: 'camera_advanced', page: 'main', label: 'Avançado', opens: 'advanced' },
     { id: 'camera_over_map', page: 'advanced', label: 'Sobrepor mapa', stateKey: 'cameraOverMap', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
     // What the turn-by-turn card does while the camera covers the map (only then: it is the map's
@@ -123,8 +125,7 @@ export function nextValue(option, current, position) {
  * Centred it takes the map's area, so only one of them is up; "Sobrepor mapa" decides who wins:
  *  - sim: the camera does, drawn over the map;
  *  - nao: the map does, and the camera steps aside while one is on the cluster.
- * "Mostrar" adds to the menu item: [curve] and [blindSpot] (already held for a while after they
- * end) bring it up in their modes, "sempre" pins it.
+ * "Mostrar" adds to the menu item: "sempre" pins it.
  * The theme stops asking for the map only while the camera is pinned: merely passing over the
  * menu item, or a curve, must not stop it, since starting it again takes seconds.
  */
@@ -132,12 +133,8 @@ export function cameraView(s) {
     const selected = Number(s.cardId) === 1 && s.screen === 'main_menu' && s.focusedMenuItem === CAMERA_MENU_ID;
     const centered = s.position === 'centro';
     const pinned = centered && s.mode === 'sempre';
-    const triggered = (!!s.curve && (s.mode === 'curvas' || s.mode === 'ambos'))
-        || (!!s.blindSpot && (s.mode === 'pontocego' || s.mode === 'ambos'));
-    // On the car's own card its content holds the right side: no side picture of its own there.
-    const called = triggered && (centered || Number(s.cardId) !== 0);
     // A warning takes the right side: a side picture goes, a centred one is cut short of it.
-    const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned || called);
+    const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned);
     const hiddenByMap = wanted && centered && s.overMap !== 'sim' && !!s.projection;
     return {
         selected: selected && wanted,

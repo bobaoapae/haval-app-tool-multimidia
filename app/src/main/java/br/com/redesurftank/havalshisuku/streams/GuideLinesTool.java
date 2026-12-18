@@ -34,15 +34,26 @@ public final class GuideLinesTool {
             Method get = ip.getMethod("getProperty", int.class, int.class);
             Method set = ip.getMethod("setProperty", v);
             Method val = v.getMethod("getValue");
-            set.invoke(prop, v.getConstructor(int.class, int.class, Object.class).newInstance(CMD, 0, value));
-            // The ECU answers within ~1.5 s (car, 2026-12-12).
+            Object command = v.getConstructor(int.class, int.class, Object.class).newInstance(CMD, 0, value);
+            set.invoke(prop, command);
+            int tries = 1;
+            // The ECU answers within ~1.5 s (car, 2026-12-12), but at the moment reverse is engaged it may
+            // let a first write go by (car, 2026-12-18 08:49: a show did not take for 3 s). So the write is
+            // repeated every ~600 ms while the readback has not moved, instead of once. A show may wait
+            // longer than a hide: it is the one the driver is looking at.
+            int polls = value == CameraGuideLines.SHOW ? 40 : 20;
             Object status = null;
-            for (int i = 0; i < 20; i++) {
+            for (int i = 1; i <= polls; i++) {
                 Thread.sleep(100);
                 Object o = get.invoke(prop, STS, 0);
                 status = o == null ? null : val.invoke(o);
                 if (status != null && status.equals(CameraGuideLines.expectedStatus(value))) break;
+                if (i % 6 == 0 && i < polls) {
+                    set.invoke(prop, command);
+                    tries++;
+                }
             }
+            System.out.println("GL_TRIES=" + tries);
             System.out.println("GL_STATUS=" + status);
             code = 0;
         } catch (InvocationTargetException e) {

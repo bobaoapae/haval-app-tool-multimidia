@@ -1398,23 +1398,6 @@ async function initMinimalistBridge() {
         setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
     });
 
-    // The camera's "Em curvas": the turn lights and the steering wheel (declared to themes by
-    // the app next to this option; an older app refuses them and only the blind spot works).
-    cameraScreen?.onCurvesWanted(() => {
-        const handlers = {
-            [KEYS.LEFT_TURN_LIGHT]: (v) => cameraScreen.triggers.setTurnLight('left', v),
-            [KEYS.RIGHT_TURN_LIGHT]: (v) => cameraScreen.triggers.setTurnLight('right', v),
-            [KEYS.HAZARD_LIGHT]: (v) => cameraScreen.triggers.setHazard(v),
-            [KEYS.STEERING_ANGLE]: (v) => cameraScreen.triggers.setSteeringAngle(v)
-        };
-        const keys = Object.keys(handlers);
-        bridge.subscribe(keys, (key, value) => handlers[key]?.(value));
-        keys.forEach((key) => {
-            const raw = readCarDataRaw(key);
-            if (raw !== '') handlers[key](raw);
-        });
-    });
-
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches
     // the car even before card-entry control() or a subscribe echo arrives.
     SETTINGS_KEYS_TO_SUBSCRIBE.forEach((key) => {

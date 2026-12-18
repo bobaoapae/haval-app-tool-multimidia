@@ -6,9 +6,6 @@ import {
     cameraPlacement, cameraView, isOptionEnabled, mapArea, pageOptions, stepOption, nextValue, effectiveValue,
     sideFadeAlpha
 } from '../source/v1.0/minimalist/src/core/components/camera/cameraLogic.js';
-import {
-    CURVE_OFF_DEG, CURVE_ON_DEG, TRIGGER_HOLD_MS, createCameraTriggers
-} from '../source/v1.0/minimalist/src/core/components/camera/cameraTriggers.js';
 
 // Defaults are the first value of each option.
 assert.deepEqual(
@@ -20,6 +17,9 @@ assert.deepEqual(CAMERA_OPTIONS[0].values, ['avm360', 'principal', 'ambas']);
 // Main list: no Voltar (BACK leaves it); Avançado opens the popup, which ends with Voltar.
 const ids = (page, position, overMap, vision) => pageOptions(page, position, overMap, vision).map((o) => o.id);
 assert.deepEqual(ids('main', 'centro'), ['camera_source', 'camera_position', 'camera_show', 'camera_advanced']);
+// "Mostrar" is only for a centred camera: on the right it is greyed out and skipped.
+assert.deepEqual(ids('main', 'direita'), ['camera_source', 'camera_position', 'camera_advanced']);
+assert.equal(isOptionEnabled(CAMERA_OPTIONS.find((o) => o.id === 'camera_show'), 'direita', 'nao'), false);
 assert.deepEqual(ids('advanced', 'centro', 'sim'),
     ['camera_over_map', 'camera_directions', 'camera_night', 'camera_back']);
 assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_advanced').opens, 'advanced');
@@ -72,16 +72,20 @@ const shader = fs.readFileSync(new URL('../../app/src/main/java/br/com/redesurft
 assert.ok(shader.includes('0.588 * q * q : mix(0.588, 1.0, (t - 0.5725) / 0.4275)'));
 assert.deepEqual([0, 0.5725, 1].map(sideFadeAlpha), [0, 0.588, 1]);
 
-// "Mostrar" has one more choice centred: only there can the camera be pinned.
+// "Mostrar" has two choices: only centred can the camera be pinned. A value saved by an older
+// version ("Em curvas", "Ponto cego", "Ambos") is not on offer and shows as the default.
 const mostrar = CAMERA_OPTIONS.find((o) => o.id === 'camera_show');
-assert.deepEqual(mostrar.labels, ['Neste menu', 'Em curvas', 'Ponto cego', 'Ambos', 'Sempre']);
-assert.equal(nextValue(mostrar, 'ambos', 'centro'), 'sempre');
-assert.equal(nextValue(mostrar, 'ambos', 'direita'), 'menu');
+assert.deepEqual(mostrar.values, ['menu', 'sempre']);
+assert.deepEqual(mostrar.labels, ['Neste menu', 'Sempre']);
+assert.equal(nextValue(mostrar, 'menu', 'centro'), 'sempre');
+assert.equal(nextValue(mostrar, 'sempre', 'centro'), 'menu');
+assert.equal(nextValue(mostrar, 'menu', 'direita'), 'menu');
+for (const old of ['curvas', 'pontocego', 'ambos']) assert.equal(effectiveValue(mostrar, old, 'centro'), 'menu');
 assert.equal(effectiveValue(mostrar, 'sempre', 'direita'), 'menu');
 assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_directions').label, 'Turn-by-turn');
 
 // "Sobrepor mapa" is skipped unless centred.
-assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_show');
+assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_advanced');
 assert.equal(stepOption('camera_position', 1, 'centro'), 'camera_show');
 assert.equal(stepOption('camera_show', 1, 'centro'), 'camera_advanced');
 assert.equal(stepOption('camera_advanced', 1, 'centro'), 'camera_source');
@@ -140,84 +144,14 @@ assert.equal(view({ position: 'centro', warning: true }).show, true);
 assert.equal(view({ ...pinned, clusterEnabled: false }).show, false);
 assert.equal(view({ ...pinned, position: 'direita' }).show, false);
 
-// "Em curvas", "Ponto cego" and "Ambos" call the camera up away from its menu item.
+// Away from its menu item the camera shows only when pinned; nothing else calls it up (no turn,
+// no blind spot: they used to, and it lingered).
 const away = { focusedMenuItem: 'option_7' };
-const calls = { menu: [false, false], curvas: [true, false], pontocego: [false, true], ambos: [true, true], sempre: [false, false] };
-for (const [mode, [onCurve, onBlindSpot]] of Object.entries(calls)) {
-    assert.equal(view({ ...away, mode }).show, false);
-    assert.equal(view({ ...away, mode, curve: true }).show, onCurve);
-    assert.equal(view({ ...away, mode, blindSpot: true }).show, onBlindSpot);
-    // The menu item itself shows it in every mode.
-    assert.equal(view({ mode }).show, true);
+for (const mode of ['menu', 'curvas', 'pontocego', 'ambos']) {
+    assert.equal(view({ ...away, mode, curve: true, blindSpot: true }).show, false);
+    assert.equal(view({ ...away, mode, position: 'centro', curve: true, blindSpot: true }).show, false);
 }
-const turning = { ...away, mode: 'curvas', curve: true };
-assert.equal(view({ ...turning, cardId: 3, screen: 'aircon' }).show, true);
-// On the right: not over the car's own card, nor over a warning.
-assert.equal(view({ ...turning, cardId: 0 }).show, false);
-assert.equal(view({ ...turning, warning: true }).show, false);
-assert.equal(view({ ...turning, position: 'centro', cardId: 0 }).show, true);
-// A curve never stops the map; centred without "Sobrepor mapa" a running map hides it.
-assert.equal(view({ ...turning, position: 'centro', overMap: 'sim', projection: true }).blocksMap, false);
-assert.equal(view({ ...turning, position: 'centro', overMap: 'sim', projection: true }).show, true);
-assert.equal(view({ ...turning, position: 'centro', projection: true }).show, false);
-
-// The causes, with a clock of our own.
-let now = 0;
-let timer = null;
-const seen = [];
-const triggers = createCameraTriggers((cause, on) => seen.push([cause, on, now]), {
-    set: (fn, ms) => (timer = { fn, at: now + ms }),
-    clear: (t) => { if (timer === t) timer = null; }
-});
-const pass = (ms) => {
-    now += ms;
-    if (timer && timer.at <= now) {
-        const { fn } = timer;
-        timer = null;
-        fn();
-    }
-};
-const drain = () => seen.splice(0).map(([cause, on]) => [cause, on]);
-
-// A blinking lamp stays one signal, and the camera leaves a moment after the last blink.
-for (let i = 0; i < 5; i++) {
-    triggers.setTurnLight('left', '1');
-    pass(400);
-    triggers.setTurnLight('left', '0');
-    pass(400);
-}
-assert.deepEqual(drain(), [['curve', true]]);
-pass(TRIGGER_HOLD_MS);
-assert.deepEqual(drain(), [['curve', false]]);
-// Hazard lights are not a turn.
-triggers.setHazard('1');
-triggers.setTurnLight('left', '1');
-triggers.setTurnLight('right', '1');
-assert.deepEqual(drain(), []);
-triggers.setTurnLight('left', '0');
-triggers.setTurnLight('right', '0');
-triggers.setHazard('0');
-// The wheel: either way past the first angle, until back under the second.
-triggers.setSteeringAngle(String(CURVE_ON_DEG - 1));
-assert.deepEqual(drain(), []);
-triggers.setSteeringAngle(String(-CURVE_ON_DEG));
-assert.deepEqual(drain(), [['curve', true]]);
-triggers.setSteeringAngle(String(CURVE_OFF_DEG));
-pass(TRIGGER_HOLD_MS * 2);
-triggers.setSteeringAngle('');
-assert.deepEqual(drain(), []);
-triggers.setSteeringAngle(String(CURVE_OFF_DEG - 1));
-pass(TRIGGER_HOLD_MS);
-assert.deepEqual(drain(), [['curve', false]]);
-// Blind spot: held too, and a car coming back within the hold keeps it up.
-triggers.setBlindSpot(true, false);
-triggers.setBlindSpot(false, false);
-pass(TRIGGER_HOLD_MS - 1);
-triggers.setBlindSpot(false, true);
-pass(TRIGGER_HOLD_MS * 2);
-assert.deepEqual(drain(), [['blindSpot', true]]);
-triggers.setBlindSpot(false, false);
-pass(TRIGGER_HOLD_MS);
-assert.deepEqual(drain(), [['blindSpot', false]]);
+assert.equal(view({ ...away, mode: 'menu' }).show, false);
+assert.equal(view({ mode: 'menu' }).show, true);
 
 console.log('minimalist camera: ok');

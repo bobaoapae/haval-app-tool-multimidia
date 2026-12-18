@@ -21,6 +21,13 @@ class CameraGuideLinesTest {
         assertEquals(CameraGuideLines.SHOW, wanted(surround = true))
     }
 
+    @Test fun aFailedWriteIsRetriedSoonAFewTimesThenSlowly() {
+        assertEquals(0L, CameraGuideLines.retryDelayMs(ok = true, failuresInARow = 0))
+        assertEquals(1_000L, CameraGuideLines.retryDelayMs(ok = false, failuresInARow = 1))
+        assertEquals(1_000L, CameraGuideLines.retryDelayMs(ok = false, failuresInARow = 3))
+        assertEquals(30_000L, CameraGuideLines.retryDelayMs(ok = false, failuresInARow = 4))
+    }
+
     @Test fun readbackValuesMeasuredOnTheCar() {
         assertEquals(3, CameraGuideLines.expectedStatus(CameraGuideLines.HIDE))
         assertEquals(0, CameraGuideLines.expectedStatus(CameraGuideLines.SHOW))

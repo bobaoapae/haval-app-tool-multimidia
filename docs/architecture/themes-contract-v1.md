@@ -121,8 +121,8 @@ signal alternates while blinking) and `car.basic.steering_wheel_angle` (signed d
 straight; the host rounds to whole degrees). Read-only: none is writable by a theme.
 
 Backward compatible: only additions, no method or bridge version change. On an older host the
-subscription is refused (`hasKey` is false), so a theme simply gets no values. Minimalist uses them
-for its camera's "Mostrar > Em curvas".
+subscription is refused (`hasKey` is false), so a theme simply gets no values. Minimalist used them
+for its camera's "Mostrar > Em curvas" until 1.0.16 removed that option; the keys stay available.
 
 ## On-disk layout
 

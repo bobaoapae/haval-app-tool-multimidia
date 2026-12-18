@@ -157,8 +157,6 @@ var stateManager = new StateManager({
     cameraPosition: 'direita',
     cameraOverMap: 'nao',
     cameraShow: 'menu',
-    cameraCurve: false,
-    cameraBlindSpot: false,
     cameraDirections: 'ocultar',
     cameraNight: 'sim',
     cameraConfigPage: 'main',
