@@ -324,6 +324,7 @@ Additive Android Auto CLUSTER telemetry (v1.0, no contract bump):
 Additive CarPlay CLUSTER telemetry (v1.0, no contract bump), the same flow as Android Auto:
 
 - `app.carplay.session` — `stopped` \| `active` from the OEM CarPlay link status. Call `setCarPlayClusterMapEnabled(session === 'active')`, deduplicated like the AA request.
+- `fuelTankLiters` — `control()` number: the tank size in litres. Show litres as `fuelPercent` × this / 100; start on 60 until the host sends it.
 - `carPlayClusterInDash` — `control()` flag while the CarPlay map draws on D3. Treat exactly like `aaClusterInDash` (masks, layout, projection-active styling). Not the same as `carPlayInDash` (the whole CarPlay activity on D3).
 - CarPlay guidance arrives in the same `app.navigation.directions` key, text-only for now: `street` + `distance`, `turn` = `""`, no `turn_id` / `distance_m` / `lanes`. Do not draw an arrow for that shape; the shared `tbtCard` hides its maneuver glyph.
 - Only one projection guides at a time: the first to share navigation owns the HUD, the directions key and the D3 map until it stops.

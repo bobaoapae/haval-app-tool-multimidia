@@ -1,6 +1,9 @@
 package br.com.redesurftank.havalshisuku.bridge
 
 import android.webkit.JavascriptInterface
+import br.com.redesurftank.havalshisuku.utils.ClusterSpeedPolicy
+import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed
 import android.util.Log
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
@@ -388,6 +391,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
 
     @JavascriptInterface
     fun getPreference(key: String, defaultValue: String): String {
+        if (key in ClusterSpeedPolicy.RETIRED_PREFERENCES) return defaultValue
         // Must match the identifier ThemeSettingsDialog scopes its saves with
         // (theme.folderName, e.g. "minimalist"), NOT VIRTUAL_CLUSTER_THEME
         // (theme.name display label, e.g. "Minimalist") — those differ in case
@@ -539,8 +543,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         if (canonicalKey.startsWith("app.")) {
             return readAppTelemetry(canonicalKey)
         }
-        val valStr = ServiceManager.getInstance().getData(canonicalKey)
-        return valStr ?: ""
+        return forTheme(canonicalKey, ServiceManager.getInstance().getData(canonicalKey) ?: "")
     }
 
     /**
@@ -603,11 +606,14 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
      * (owner, 2026-10-25) the directions read as inactive, the existing "no navigation" value,
      * so every theme hides its turn-by-turn card. Only the theme: radar and HUD keep the real ones.
      * Same while the host card replaces the theme's own (IBridgeContext.themeTurnByTurnReplaced).
+     * The speed is the gauge's, in the form the theme's own formula expects (ClusterSpeedPolicy.themeInput).
      */
     private fun forTheme(canonicalKey: String, value: String): String =
         if (canonicalKey == AndroidAutoTelemetryKeys.DIRECTIONS &&
             (!AndroidAutoClusterController.navigationShownOnTheme() || context.themeTurnByTurnReplaced()))
             AndroidAutoClusterController.INACTIVE_DIRECTIONS_JSON
+        else if (canonicalKey == CarConstants.CAR_BASIC_VEHICLE_SPEED.value)
+            VehicleSpeed.shownKmh(value.toDoubleOrNull())?.let { ClusterSpeedPolicy.themeInput(it) } ?: value
         else value
 
     @JavascriptInterface

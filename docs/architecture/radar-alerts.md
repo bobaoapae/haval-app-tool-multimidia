@@ -8,7 +8,7 @@ Código: `app/src/main/java/br/com/redesurftank/havalshisuku/radar/`.
 
 ```
 GPS da central (LocationManager.GPS_PROVIDER, 1 Hz, com velocidade e rumo)
-  + car.basic.vehicle_speed (velocímetro do carro, decide "acima do limite")
+  + VehicleSpeed (a velocidade do painel do carro, via FDBus; decide "acima do limite")
         │
         ▼
 RadarAlertEngine (Kotlin puro, testado)  ◄── RadarIndex (grade 0,02°) ◄── RadarRepository

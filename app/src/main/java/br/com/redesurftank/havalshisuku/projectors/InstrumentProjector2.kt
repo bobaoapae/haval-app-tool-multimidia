@@ -511,7 +511,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         }
                         if (key == SharedPreferencesKeys.FUEL_TANK_CAPACITY_OVERRIDE.key ||
                             key == SharedPreferencesKeys.FUEL_TANK_VARIANT.key) {
-                            evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters()}')")
+                            evaluateJsIfReady(webView, "control('fuelTankLiters', '${fuelTankLiters()}')")
                         }
                         if (key == SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key) {
                             val unit = getClusterFuelDisplayUnit()
@@ -1687,7 +1687,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.removeTaskSnapshotListener(taskSnapshotListener)
         dataChangedListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         dataChangedListener = null
-        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(selectedSpeedListener)
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(shownSpeedListener)
         vehiclePropertyReader.close()
         cardFrost?.stop()
         cardFrost = null
@@ -1777,13 +1777,29 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
         dataChangedListener = listener
         ServiceManager.getInstance().addDataChangedListener(listener)
-        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(selectedSpeedListener)
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(shownSpeedListener)
     }
 
-    private val selectedSpeedListener = Runnable {
+    private val shownSpeedListener = Runnable { publishShownSpeed() }
+
+    /** Any thread. The only publisher of speed while [VehicleSpeed] has a reading. */
+    private fun publishShownSpeed() {
+        val shown = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: return
+        val key = CarConstants.CAR_BASIC_VEHICLE_SPEED.value
+        if (SportTelemetryBatchPolicy.shouldBatch(
+                        isSportTheme = isSportThemeActive(),
+                        key = key,
+                        hasThemeSubscription = { hasThemeSubscription(key) }
+                )
+        ) {
+            enqueueSportTelemetry(key, shown)
+            return
+        }
         ensureUi {
-            val value = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: ""
-            evaluateJsIfReady(webView, "control('selectedVehicleSpeed', '$value')")
+            val themeKey = br.com.redesurftank.havalshisuku.bridge.BridgeContractTranslator.translateCanonicalToThemeKey(key)
+            listOf(themeKey, key).firstOrNull { subscribedKeys.contains(it) }
+                    ?.let { themeBridge?.pushOnDataChanged(it, shown) }
+            evaluateJsIfReady(webView, "control('carSpeed', '$shown')")
         }
     }
 
@@ -1856,6 +1872,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             if (previous == value) return
             lastSentValues[key] = value
 
+            // publishShownSpeed sends the gauge speed; the SDK's is only used before the first reading.
+            if (key == CarConstants.CAR_BASIC_VEHICLE_SPEED.value && br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current() != null) return
+
             // Sport 0.16.44 consumes these rapidly-changing values through the legacy control()
             // channel. Keep only the latest sample inside one 30 fps frame so the UI Handler is
             // not flooded with evaluateJavascript calls ahead of steering-wheel input. A theme
@@ -1885,7 +1904,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 tbtHostCard.onData(webView, key, value)
                 when (key) {
                     CarConstants.CAR_BASIC_VEHICLE_SPEED.value -> {
-                        val speedStr = getAdjustedSpeed(value)
+                        val speedStr = shownSpeed(value)
                         evaluateJsIfReady(webView, "control('carSpeed', '$speedStr')")
                     }
                     CarConstants.CAR_BASIC_TOTAL_ODOMETER.value -> {
@@ -1903,10 +1922,6 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     }
                     CarConstants.CAR_BASIC_REMAIN_FUEL_PERCENTAGE.value -> {
                         evaluateJsIfReady(webView, "control('fuelPercent', '$value')")
-                        evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters(value)}')")
-                    }
-                    "impulse.cluster_fuel_113" -> {
-                        evaluateJsIfReady(webView, "control('fuelVolumeLiters', '${clusterFuelLiters()}')")
                     }
                     CarConstants.CAR_EV_INFO_CUR_BATTERY_POWER_PERCENTAGE.value -> {
                         evaluateJsIfReady(webView, "control('batteryPercent', '$value')")
@@ -2187,7 +2202,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 values = values,
                 previousBatteryVoltage = batteryVoltage,
                 previousBatteryCurrent = batteryCurrent,
-                adjustSpeed = ::getAdjustedSpeed
+                adjustSpeed = ::shownSpeed
             )
         batteryVoltage = result.batteryVoltage
         batteryCurrent = result.batteryCurrent
@@ -2491,7 +2506,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["batteryRange"] =
                 sm.getData(CarConstants.CAR_EV_INFO_ELECTRIC_MODE_REMAIN_ODOMETER.value) ?: "0"
         br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.requestVariantRefresh(preferences)
-        updates["fuelVolumeLiters"] = clusterFuelLiters()
+        updates["fuelTankLiters"] = fuelTankLiters()
         updates["fuelDisplayUnit"] = getClusterFuelDisplayUnit()
         updates["hideSpeedometerOnMaps"] = getHideSpeedometerOnMaps().toString()
         updates["v2TripInfo"] = getV2TripInfo().toString()
@@ -2519,9 +2534,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["tripAnalysisScore"] = if (tripAnalysisScore >= 0) tripAnalysisScore.toString() else "null"
 
         // Speed and Engine
-        val speedStr = getAdjustedSpeed(sm.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.value))
-        updates["carSpeed"] = speedStr
-        updates["selectedVehicleSpeed"] = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: ""
+        updates["carSpeed"] = shownSpeed(sm.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.value))
         updates["engineRPM"] = sm.getData(CarConstants.CAR_BASIC_ENGINE_SPEED.value) ?: "0"
 
         // Modes and Settings
@@ -3330,13 +3343,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 ClusterWarningPolicy.raisesWarningBadge(key, currentWarningValue(key), ::isLampLit)
             }
 
-    private fun clusterFuelLiters(percent: String? = ServiceManager.getInstance()
-        .peekCachedData(CarConstants.CAR_BASIC_REMAIN_FUEL_PERCENTAGE.value)): String {
-        val config = br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.get(preferences)
-        val raw = ServiceManager.getInstance().clusterFuel113
-        val liters = br.com.redesurftank.havalshisuku.utils.FuelTankPolicy.displayLiters(percent?.toDoubleOrNull(), raw, config)
-        return liters?.let { String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f", it) } ?: "--"
-    }
+    /** Tank size for the theme, which turns the fuel percentage into litres like the dashboard card. */
+    private fun fuelTankLiters(): String =
+            br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.get(preferences).capacityLiters.toString()
 
     private fun getClusterFuelDisplayUnit(): String {
         val unit =
@@ -4324,23 +4333,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
     }
 
-    private fun getAdjustedSpeed(value: Any?): String {
-        val speedValue = value?.toString()?.toDoubleOrNull() ?: 0.0
-        val enableAdjustment =
-                preferences.getBoolean(SharedPreferencesKeys.ENABLE_SPEED_ADJUSTMENT.key, false)
-        val offset = preferences.getFloat(SharedPreferencesKeys.SPEED_ADJUSTMENT_OFFSET.key, 0f)
-
-        // Formula to match the original instrument cluster
-        val adjustedSpeed = speedValue * 1.07 - speedValue / 180 * 0.02
-        val finalSpeed =
-                if (enableAdjustment) {
-                    adjustedSpeed * (1.0 + (offset / 100.0))
-                } else {
-                    adjustedSpeed
-                }
-
-        return finalSpeed.toInt().toString()
-    }
+    private fun shownSpeed(sdkValue: String?): String =
+            (br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(sdkValue?.toDoubleOrNull()) ?: 0).toString()
 
     private fun getSavedClusterDisplay(): String {
         if (testDefaultDisplayOverrideActive) {

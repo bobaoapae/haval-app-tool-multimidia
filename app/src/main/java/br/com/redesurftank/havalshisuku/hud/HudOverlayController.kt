@@ -119,6 +119,7 @@ object HudOverlayController {
             if (startedAtMs != 0L) return@post
             startedAtMs = SystemClock.elapsedRealtime()
             ServiceManager.getInstance().addDataChangedListener(dataListener)
+            br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(shownSpeedListener)
             // Not every theme subscribes to it, so ask for it ourselves.
             ServiceManager.getInstance().ensureKeysMonitored(listOf(KEY_EV_POWER_PCT))
             seedFromCache()
@@ -240,6 +241,17 @@ object HudOverlayController {
 
     // ---- car data ----
 
+    private val shownSpeedListener = Runnable { if (refreshWideArcs()) main.post { publish() } }
+
+    /** Follows the speed the car's HUD shows. True when the arcs changed width. Any thread. */
+    @Synchronized private fun refreshWideArcs(): Boolean {
+        val shown = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(speedKmh)?.toDouble() ?: return false
+        val wide = HudOverlayModel.wideArcs(shown, wideArcs)
+        if (wide == wideArcs) return false
+        wideArcs = wide
+        return true
+    }
+
     private fun seedFromCache() {
         val sm = ServiceManager.getInstance()
         sm.getData(KEY_VOLTAGE)?.let { onCarData(KEY_VOLTAGE, it) }
@@ -264,11 +276,10 @@ object HudOverlayController {
                 val wasMoving = speedKmh > 0.0
                 speedKmh = PowerFlowMapper.parseNumber(value).takeIf { it.isFinite() && it in 0.0..300.0 } ?: 0.0
                 HudMapFeed.setCarSpeed(speedKmh)
-                val wide = HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(speedKmh), wideArcs)
+                val arcsChanged = refreshWideArcs()
                 val moving = speedKmh > 0.0
                 val stopDemo = !wasMoving && moving && demoDriveStartMs != 0L
-                if (wide != wideArcs || wasMoving != moving || stopDemo) {
-                    wideArcs = wide
+                if (arcsChanged || wasMoving != moving || stopDemo) {
                     main.post {
                         if (stopDemo) stopDemoDrive()
                         publish()

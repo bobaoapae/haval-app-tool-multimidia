@@ -17,13 +17,19 @@ function createBatteryIcon() {
     el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="battery-icon"><path d="M3,6h18c1.1,0,2,0.9,2,2v10c0,1.1-0.9,2-2,2H3c-1.1,0-2-0.9-2-2V8C1,6.9,1.9,6,3,6z M3,8v10h18V8H3z"/><rect x="5" y="3" width="4" height="3"/><rect x="15" y="3" width="4" height="3"/><rect x="6" y="12" width="4" height="3"/><path d="M16,10h-2v2h-2v2h2v2h2v-2h2v-2h-2V10z"/></svg>`;
     return el.firstChild;
 }
-const FUEL_TANK_CAPACITY_LITERS = 55;
+const DEFAULT_FUEL_TANK_LITERS = 60;
+
+// Set by the app for the car's model or the owner's manual value (state.js holds the default).
+function fuelTankLiters() {
+    const liters = Number(getState('fuelTankLiters'));
+    return liters > 0 ? liters : DEFAULT_FUEL_TANK_LITERS;
+}
 
 function formatFuelLiters(percent) {
     const value = Number(percent);
     if (!Number.isFinite(value)) return '--';
     const clamped = Math.max(0, Math.min(100, value));
-    return (clamped * FUEL_TANK_CAPACITY_LITERS / 100).toFixed(1);
+    return (clamped * fuelTankLiters() / 100).toFixed(1).replace('.', ',');
 }
 
 function formatFuelDisplay(percent, unit) {
@@ -33,7 +39,7 @@ function formatFuelDisplay(percent, unit) {
         return { value: String(Math.round(Math.max(0, Math.min(100, value)))), unit: '%' };
     }
 
-    return { value: getState('fuelVolumeLiters') ?? formatFuelLiters(percent), unit: 'L' };
+    return { value: formatFuelLiters(percent), unit: 'L' };
 }
 
 function formatEvPowerKw(value) {
@@ -484,7 +490,7 @@ export function createDashboardInfo() {
             updateBarSegments(fuelSegments, val);
             updateFuelDisplay();
         }),
-        subscribe('fuelVolumeLiters', updateFuelDisplay),
+        subscribe('fuelTankLiters', updateFuelDisplay),
         subscribe('fuelDisplayUnit', updateFuelDisplay),
         subscribe('batteryPercent', val => {
             updateBarSegments(batterySegments, val);

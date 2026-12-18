@@ -114,13 +114,21 @@ test('initial subscription snapshot populates supported keys and derived values 
     assert.equal(e.frames.size, 1); e.flush();
     assert.equal(e.text('speed-value'), '72');
     assert.equal(e.text('power-value'), '96'); assert.equal(e.text('regen-value'), '0');
-    assert.equal(e.text('fuel-percent'), '80%'); assert.equal(e.text('fuel-liters'), '44.0');
+    assert.equal(e.text('fuel-percent'), '80%'); assert.equal(e.text('fuel-liters'), '48.0');
     assert.equal(e.text('battery-percent'), '64%'); assert.equal(e.text('total-range'), '539');
     assert.equal(e.text('trip-distance'), '1656.7'); assert.equal(e.text('average-consumption'), '16.9');
     assert.equal(e.text('consumption-unit'), 'km/L');
     assert.equal(e.nodes.get('fuel-fill').style.transform, 'scaleX(0.8)');
     assert.equal(e.subscriptions.length, 1); assert.equal(e.subscriptions[0].length, 21);
     assert.equal(e.gaugeEvents().length, 1);
+});
+
+test('fuel litres follow the tank size the app sends, 60 L until then', () => {
+    const e = environment({ snapshot: { [K.fuel]: '80' } });
+    e.flush(); assert.equal(e.text('fuel-liters'), '48.0');
+    e.window.control('fuelTankLiters', '55.0'); e.flush(); assert.equal(e.text('fuel-liters'), '44.0');
+    ['0', '', null, 'x'].forEach((value) => e.window.control('fuelTankLiters', value));
+    e.flush(); assert.equal(e.text('fuel-liters'), '44.0');
 });
 
 test('all genuine zero readings remain distinct from missing', () => {

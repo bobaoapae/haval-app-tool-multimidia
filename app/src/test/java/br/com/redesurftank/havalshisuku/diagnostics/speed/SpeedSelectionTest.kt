@@ -8,13 +8,13 @@ class SpeedSelectionTest {
     private fun feed(ms: Long, speed: Long = 6700, unit: Long? = null) =
         GaugeFeed(FdbusSpeedSample(ms * 1_000_000L, speed, unit), ms * 1_000_000L)
 
-    private fun read(ms: Long, input: GaugeFeed, raw: Double? = 64.3, offset: Double = 0.0) =
-        selector.select(ms * 1_000_000L, input, raw, ms * 1_000_000L, offset != 0.0, offset)
+    private fun read(ms: Long, input: GaugeFeed, raw: Double? = 64.3) =
+        selector.select(ms * 1_000_000L, input, raw, ms * 1_000_000L)
 
-    @Test fun fallbackUsesDecimalBeforeRoundingAndOffsetOnlyOnSdk() {
+    @Test fun fallbackUsesDecimalBeforeRounding() {
         assertEquals(68, read(0, GaugeFeed()).kmh)
-        assertEquals(67, read(10, feed(10), offset = 5.0).kmh)
-        assertEquals(71, read(20, GaugeFeed(), offset = 5.0).kmh)
+        assertEquals(67, read(10, feed(10)).kmh)
+        assertEquals(68, read(20, GaugeFeed()).kmh)
         assertEquals(67, read(30, feed(30, unit = 0)).kmh)
     }
 
@@ -47,6 +47,36 @@ class SpeedSelectionTest {
         assertEquals("FDBUS", read(200, f, 66.0).source)
         assertEquals("FDBUS", read(500, f, 66.0).source)
         assertEquals(69, read(575, feed(575, 6900), 66.0).kmh)
+    }
+
+    /** Gauges differ by car: the owner's reads about 1.07x, PR #30's HEV2 about 1.03x + 1.8. */
+    @Test fun healthyGaugeIsKeptAtEverySpeedOnBothKnownCars() {
+        var ms = 0L
+        for (car in listOf<(Double) -> Double>({ it * 1.07 }, { it * 1.03 + 1.8 })) {
+            for (tenths in (50..1800) + (1800 downTo 50)) {
+                val raw = tenths / 10.0
+                val gauge = car(raw).toLong()
+                ms += 100
+                val decision = read(ms, feed(ms, gauge * 100), raw)
+                assertEquals("$raw km/h: ${decision.reason}", "FDBUS", decision.source)
+                assertEquals(gauge.toInt(), decision.kmh)
+            }
+        }
+    }
+
+    @Test fun oldFormulaCoversALateGaugeThenGivesWayToIt() {
+        assertEquals(100, read(0, GaugeFeed(), 94.0).kmh)
+        assertEquals("SDK", read(5000, GaugeFeed(), 94.0).source)
+        val first = read(5100, feed(5100, 9900), 94.0)
+        assertEquals("FDBUS", first.source)
+        assertEquals(99, first.kmh)
+    }
+
+    @Test fun frozenGaugeIsStillRejectedWhenTheCarSpeedsUp() {
+        val f = feed(100, 10000)
+        assertEquals("FDBUS", read(100, f, 94.0).source)
+        read(200, f.heartbeat(200_000_000L), 98.0)
+        assertEquals("SDK_CHANGED", read(700, f.heartbeat(700_000_000L), 98.0).reason)
     }
 
     @Test fun offlineFeedFallsBackDuringExtraWait() {

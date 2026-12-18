@@ -212,6 +212,9 @@ object RadarManager {
         diagnosticCaptureActive = false
     }
 
+    /** The speed on the cluster, the one to hold against the limit. */
+    private fun shownSpeedKmh(): Double? = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(carSpeedKmh)?.toDouble()
+
     private fun onLocation(location: Location) {
         if (demoRunning || !tracking || !config.enabled) return
         val capture = diagnosticCaptureEnabled()
@@ -226,7 +229,7 @@ object RadarManager {
         val index = RadarRepository.index
         if (!capture) {
             if (diagnosticCaptureActive) resetDiagnostics()
-            handle(engine.onFix(fix, br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toDouble() ?: carSpeedKmh, config.engineConfig, index))
+            handle(engine.onFix(fix, shownSpeedKmh(), config.engineConfig, index))
             return
         }
 
@@ -241,7 +244,7 @@ object RadarManager {
         }
         val passageEndNs = SystemClock.elapsedRealtimeNanos()
         val diagnosed = decisionGate.admit(fix.timeMs, enabled = true)
-        val update = engine.onFix(fix, carSpeedKmh, config.engineConfig, index, diagnostics = diagnosed)
+        val update = engine.onFix(fix, shownSpeedKmh(), config.engineConfig, index, diagnostics = diagnosed)
         val engineEndNs = SystemClock.elapsedRealtimeNanos()
         handle(update)
         val dispatchEndNs = SystemClock.elapsedRealtimeNanos()

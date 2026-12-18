@@ -1,3 +1,13 @@
+## 2026-12-18 — Tank size sent to the themes (`fuelTankLiters`)
+
+- New additive `control()` key, default 60 L; Default 1.4.55, Minimalist 1.0.17 and ApexGT 1.0.22 compute litres from it, like the dashboard card. `fuelVolumeLiters` and the message 113 curve of PR #29 removed. Unrecognised models: 60 L.
+- Validated: with the speed fallback below, `:app:testDebugUnitTest` 1268 tests, 10 failed (the same Windows-only CarPlay ones), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`); the three theme builds; ApexGT checks; theme checks 10 of 11 (`check-cluster-visibility` fails as on plain v10). Built Default and Minimalist opened in a browser at 60, 55 and an invalid size. Not tried on the car.
+
+## 2026-12-18 — One speed source; "Ajuste de velocidade" removed
+
+- The car's gauge speed (FDBus, PR #30) replaces the 1.07 formula in the cluster, v1.0 themes (through the bridge), HUD arcs, radar and dashboard. The old 1.07 formula stays only as the fallback while FDBus is missing or late. No theme or contract change for speed. Default bundle rebuilt for the fuel litres of PR #29.
+- Validated: `:app:testDebugUnitTest` 1264 tests, 10 failed (`CarPlayBootstrapRootTest` and `CarPlaySafetyPublicationGateTest`, which need `/bin/sh`; Windows only), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`); Default `npm run build`. Theme checks: `check-cluster-visibility` (`getBarInsets`) and `check-ac-focus-themes` (pinned theme versions) fail the same on plain v10. Not tried on the car.
+
 ## 2026-12-18 — Minimalist 1.0.16: Mostrar has two options; guide lines retried sooner
 
 - Mostrar: Neste menu / Sempre only, greyed out unless centred (curves and blind spot removed, `cameraTriggers.js` deleted). Guide lines: `GuideLinesTool` repeats the write, `CameraGuideLines.retryDelayMs` retries a failure after 1 s three times; `camera_guide_lines` logs `tries` and `sinceWantedMs`.

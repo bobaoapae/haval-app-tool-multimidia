@@ -26,12 +26,9 @@ internal class SpeedSelection {
     private var currentSpeed = -1L
     private var sdkAtSample: Double? = null
 
-    fun select(now: Long, feed: GaugeFeed, sdk: Double?, sdkNs: Long?,
-               offsetEnabled: Boolean, offsetPercent: Double): SpeedDecision {
+    fun select(now: Long, feed: GaugeFeed, sdk: Double?, sdkNs: Long?): SpeedDecision {
         val raw = sdk?.takeIf { it in 0.0..300.0 }
-        val calibrated = raw?.let { ClusterSpeedPolicy.displayed(it, false, 0.0) }
-        val fallback = raw?.let { ClusterSpeedPolicy.displayed(it, offsetEnabled,
-            offsetPercent.takeIf { n -> n.isFinite() } ?: 0.0) }
+        val calibrated = raw?.let { ClusterSpeedPolicy.displayed(it) }
         val sample = feed.sample
         fun useSdk(reason: String): SpeedDecision {
             if (sample != null && sample.receiptNs > rejectedThrough) {
@@ -39,8 +36,8 @@ internal class SpeedSelection {
                 rejection = reason
             }
             divergenceSince = null
-            return SpeedDecision(fallback, if (fallback == null) "NONE" else "SDK", reason,
-                raw, fallback, sample, sdkNs?.takeIf { raw != null }, now, sdkNs, feed.activityNs, calibrated)
+            return SpeedDecision(calibrated, if (calibrated == null) "NONE" else "SDK", reason,
+                raw, calibrated, sample, sdkNs?.takeIf { raw != null }, now, sdkNs, feed.activityNs, calibrated)
         }
         if (sample == null) {
             currentSpeed = -1L
@@ -70,8 +67,12 @@ internal class SpeedSelection {
             // Only count movement away from the gauge. The SDK can catch up after the gauge.
             val movement = raw - (sdkAtSample ?: raw)
             if (raw == 0.0 && indicated != 0 && (sdkNs ?: now) >= time) return useSdk("STOP")
-            if (difference >= 5) return useSdk("DISAGREEMENT")
-            if (difference >= 2 || movement * (calibrated - indicated) >= 1.0) {
+            // The estimate is only approximate and gauges differ by car (about 3 % seen), so the
+            // allowed gap grows with speed: a healthy gauge must not be dropped for it.
+            val calibrationGap = raw * 0.03
+            if (difference >= 5 + calibrationGap) return useSdk("DISAGREEMENT")
+            val movedAway = abs(movement) >= 1.0 && movement * (calibrated - indicated) > 0
+            if (difference >= 2 + calibrationGap || movedAway) {
                 val since = divergenceSince ?: now
                 divergenceSince = since
                 // Give the next gauge update another 100 ms to confirm SDK movement.
@@ -79,6 +80,6 @@ internal class SpeedSelection {
             } else divergenceSince = null
         }
         return SpeedDecision(indicated, "FDBUS", if (now - time > 500_000_000L) "HELD" else "FRESH",
-            raw, fallback, sample, time, now, sdkNs, feed.activityNs, calibrated)
+            raw, calibrated, sample, time, now, sdkNs, feed.activityNs, calibrated)
     }
 }

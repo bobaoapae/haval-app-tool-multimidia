@@ -10,6 +10,7 @@ class PreferencePushListener(
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         if (key == null || sharedPreferences == null) return
+        if (key in br.com.redesurftank.havalshisuku.utils.ClusterSpeedPolicy.RETIRED_PREFERENCES) return
 
         // Must match the identifier ThemeSettingsDialog scopes its saves with
         // (theme.folderName, e.g. "minimalist"), NOT VIRTUAL_CLUSTER_THEME

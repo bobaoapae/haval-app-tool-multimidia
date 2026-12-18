@@ -599,7 +599,11 @@ function createTbtCard() {
         // Text-only guidance (CarPlay today: street + distance, no confirmed maneuver) must not
         // show an invented arrow; same rule as the host HUD's text style.
         const textOnly = !String(d.turn || '').trim() && (d.turn_id == null || d.turn_id === '') && !hasDistanceM;
-        maneuver.style.display = textOnly ? 'none' : '';
+        // Hide only the glyph: the turn distance shares this column, and hiding the whole
+        // column dropped CarPlay's "150 m" from the card (car 11-27: street only).
+        maneuver.style.display = '';
+        glyph.style.display = textOnly ? 'none' : '';
+        maneuver.classList.toggle('is-text-only', textOnly);
         if (!textOnly) applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
         street.textContent = d.street || '';
         applyLanes(readLanes(d));

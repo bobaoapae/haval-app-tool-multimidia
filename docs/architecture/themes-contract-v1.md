@@ -28,6 +28,17 @@ Cluster UI is **theme-owned**. The Android host loads a self-contained `app.html
 
 **Breaking change rule:** if existing `v1.0` themes would miss data or break, stop and create a new contract version (e.g. `v2.0`) instead of silently changing `v1.0`.
 
+### Speed shown by the themes
+
+`VehicleSpeed` is the only speed the app shows: the car's own gauge speed, read over FDBus, with an
+old 1.07 formula on the SDK speed while that signal is missing or late. "Ajuste de velocidade" was removed.
+
+`v1.0` themes multiply `car.basic.vehicle_speed` by about 1.07 (`getAdjustedSpeed`). The bridge
+therefore sends the value for which that formula ends on the gauge speed
+(`ClusterSpeedPolicy.themeInput`), so installed themes need no update. Do not remove the formula from
+a `v1.0` theme. `enableSpeedAdjustment` and `speedAdjustmentOffset` always read as their defaults.
+The legacy `control('carSpeed', …)` channel carries the gauge speed itself.
+
 ### Bridge 1.0.1: trip telemetry, tire pressure and accumulated-trip reset
 
 The existing `v1.0` contract gains two additive read-only trip groups through `getAvailableKeys()`
@@ -264,6 +275,7 @@ The CarPlay twins of the Android Auto keys above (added 2026-11-22). They are ad
 | Key / method | Values | Notes |
 |---|---|---|
 | `app.carplay.session` | `stopped` \| `active` | CarPlay link, from the OEM CarPlay service's GET_LINK_STATUS (the read the dock uses). Debounced 5 s on drops. Also on `EVENT_CHANGED` / snapshot. |
+| `fuelTankLiters` | number via `control()` | Tank size in litres, from the car's model or the owner's manual value (added 2026-12-18). The theme shows `fuelPercent` × this, the same sum as the dashboard card. Sent in the page-load snapshot and on a change. Default 60 when absent. Additive: older themes ignore it and keep their fixed 55 L. |
 | `carPlayClusterInDash` | boolean via `control()` | The CarPlay map draws on D3 under the theme WebView. Treat exactly like `aaClusterInDash`. Do **not** rewrite persisted `display`. Different from `carPlayInDash`, which means the whole CarPlay activity moved to D3. |
 | `setCarPlayClusterMapEnabled(boolean)` | — | Theme request for the CarPlay map on D3. CarPlay's main screen stays on D0. Check `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`: older hosts lack it. |
 

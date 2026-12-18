@@ -842,11 +842,6 @@ class HudArArrowTest {
         assertTrue(HudOverlayModel.wideArcs(100.0, wasWide = false))
         assertTrue(HudOverlayModel.wideArcs(99.7, wasWide = true))   // a little hysteresis under 100
         assertTrue(!HudOverlayModel.wideArcs(99.0, wasWide = true))  // not wide on a "99" (was 95)
-        // By the speed the HUD shows (owner, 2026-11-24: 101 on the HUD, two-digit arcs): the car's
-        // 94-95 km/h is already 100 there, 93 still 99.
-        assertTrue(HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(94.0), wasWide = false))
-        assertTrue(!HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(93.0), wasWide = false))
-        assertEquals(101, HudOverlayModel.shownSpeedKmh(94.5).toInt())
         // A bigger circle (2026-10-26), its top at the HUD's top edge, ticks as long as before.
         val last = HudOverlayModel.ARC_TICKS - 1
         val o = HudOverlayModel.ARC_POWER_R_OUT
