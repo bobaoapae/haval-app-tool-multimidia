@@ -67,6 +67,10 @@ public class ClusterMsgData implements Parcelable {
         this.intArray_value = iArr;
     }
 
+    public boolean hasIntValue() {
+        return (this.flag & this.FLAG_HAVE_INT) != 0;
+    }
+
     public int getIntValue() {
         return this.int_value;
     }
