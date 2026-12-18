@@ -142,11 +142,11 @@ fun TbtCardCustomizeDialog(
                 }
             }
             run {
-                val placement = TbtHostCardPolicy.placement(settings)
+                val placement = TbtHostCardPolicy.placement(settings, themeTurnByTurn)
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(modifier = Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TbtLivePreview(
-                            configJson = TbtHostCardPolicy.configJson(settings),
+                            configJson = TbtHostCardPolicy.configJson(settings, themeTurnByTurn),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(TbtHostCardPolicy.CANVAS_WIDTH / TbtHostCardPolicy.CANVAS_HEIGHT.toFloat())

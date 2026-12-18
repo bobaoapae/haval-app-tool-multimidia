@@ -113,7 +113,8 @@ renderer and no blur benefit.
 | Attribute | Values | Meaning |
 |---|---|---|
 | `owner` | `host` \| `theme` \| `none` | `host`: Impulse draws the card. `theme`: the theme draws its own (today's behaviour). `none`: no card on this theme. |
-| `x`, `y`, `scale` | ints, optional | Parsed but unused since 2026-12-04 (§11): the host card is placed by the Telas settings only. Kept for compatibility. |
+| `x`, `y` | ints, optional | Where the card goes in the default Topo position (centre x, top y), clamped to the safe area (2026-12-18). Centro, Base and Personalizada ignore them. |
+| `scale` | int, optional | Parsed but unused since 2026-12-04 (§11). Kept for compatibility. |
 
 - **Element absent → `owner="theme"`.** Every installed theme (and every third-party theme) keeps
   exactly today's behaviour: the host never injects anything into it.
@@ -196,8 +197,8 @@ the lanes sub-card (549 × 224 at 100 %), stays inside the 1920 × 720 canvas wi
 must not intersect the OEM foreground no-draw zones (READY 238,315 104×60; speed-limit sign
 225,475 90×90; ESP 330,445 100×100; see `cluster-widgets/dev/fixed-cluster-foreground.js`). An
 overlapping custom position is pushed to the nearest free side. The preview draws those zones.
-Presets: Topo = 80, Centro = 284, Base = 420, all centred on x = 960. The theme has no say
-(§11): ApexGT's card, at y = 130 before, now starts at 80 like the others.
+Presets: Topo = the theme's `x`/`y` (960, 80 when not given), Centro = 284, Base = 420, the last two
+centred on x = 960. Only ApexGT asks for another Topo: y = 130, below its taller header.
 
 ## 6. Glass styles and performance
 
@@ -332,6 +333,8 @@ theme to override the card with their own (default true)".
 - `TbtHostCardPolicy.Position.THEME` is gone. `parse` maps `theme` and unknown tokens to `TOP`;
   `requestedPlacement`/`placement`/`configJson` no longer take the theme. The manifest's
   `x`/`y`/`scale` are still parsed and ignored.
+  **Changed 2026-12-18 (owner):** at 80 the card covered ApexGT's drive mode, so Topo uses the
+  theme's `x`/`y` again. `scale` stays ignored.
 - New pref `CLUSTER_TBT_HOST_REPLACES_THEME_CARD`, stored inverted so the default (and stealth
   mode, which writes `false`) keeps today's behaviour. The popup shows it as "Permitir que o tema
   use o próprio card", on by default.
@@ -352,7 +355,7 @@ theme to override the card with their own (default true)".
 
 Owner, after trying it on the car: "this config is not working.. I change the values and it doesnt
 change much on the car (neither size, color etc)". The Personalizar button is removed from Telas.
-The card always uses the defaults: Topo (960, 80), 100 %, `glass` at 70 % with the frost grain
+The card always uses the defaults: Topo (960, 80; ApexGT 960, 130), 100 %, `glass` at 70 % with the frost grain
 (§6.1) and the native frost over the projection maps (§10). Themes keep their own card
 (`hostReplacesThemeCard = false`).
 

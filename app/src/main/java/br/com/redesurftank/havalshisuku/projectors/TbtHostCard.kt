@@ -46,7 +46,7 @@ internal class TbtHostCard(
         if (TbtHostCardPolicy.resolveOwner(spec, isLegacySport, settings.hostReplacesThemeCard) != TbtOwner.HOST) return
         val script = asset(context) ?: return
         theme = spec
-        val config = TbtHostCardPolicy.configJson(settings)
+        val config = TbtHostCardPolicy.configJson(settings, spec)
         val js = buildString {
             append(script)
             append("\n;(function(){var t=window.__impulseTbt;if(!t)return;")
@@ -85,7 +85,7 @@ internal class TbtHostCard(
                 call(webView, "setPicture", shownPicture())
             }
             in TbtHostCardSettings.LAYOUT_KEYS -> {
-                val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences))
+                val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences), theme)
                 call(webView, "configure", config)
                 log("tbt_host_card", mapOf("action" to "configure", "config" to config))
             }

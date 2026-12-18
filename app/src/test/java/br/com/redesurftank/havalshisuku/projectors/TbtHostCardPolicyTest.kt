@@ -91,37 +91,53 @@ class TbtHostCardPolicyTest {
     }
 
     @Test
-    fun `the default card is the top one at 100 percent, whatever the theme`() {
-        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings()))
+    fun `the default card is the top one at 100 percent, where the theme asks for it`() {
+        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings(), null))
         assertEquals(Settings(), Settings(position = Position.TOP))
+        // ApexGT's header shows the drive mode down to y ~ 97: at 80 the card covered it.
+        assertEquals(Placement(960, 130, 100), TbtHostCardPolicy.placement(Settings(), apex))
+        assertTrue(TbtHostCardPolicy.configJson(Settings(), apex).contains("\"y\":130"))
+        // A theme without coordinates, and one asking for a spot outside the canvas.
+        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings(), ThemeTurnByTurn(TbtOwner.HOST)))
+        assertEquals(TbtHostCardPolicy.MARGIN, TbtHostCardPolicy.placement(Settings(), apex.copy(top = -50)).top)
+    }
+
+    @Test
+    fun `the theme only places the Topo position`() {
+        assertEquals(Placement(960, 284, 100), TbtHostCardPolicy.placement(Settings(position = Position.CENTER), apex))
+        assertEquals(Placement(960, 420, 100), TbtHostCardPolicy.placement(Settings(position = Position.BOTTOM), apex))
+        assertEquals(
+            Placement(1400, 200, 100),
+            TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 1400, customTop = 200), apex)
+        )
     }
 
     @Test
     fun `presets and custom positions`() {
-        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings(position = Position.TOP)))
-        assertEquals(Placement(960, 284, 100), TbtHostCardPolicy.placement(Settings(position = Position.CENTER)))
-        assertEquals(Placement(960, 420, 100), TbtHostCardPolicy.placement(Settings(position = Position.BOTTOM)))
+        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings(position = Position.TOP), null))
+        assertEquals(Placement(960, 284, 100), TbtHostCardPolicy.placement(Settings(position = Position.CENTER), null))
+        assertEquals(Placement(960, 420, 100), TbtHostCardPolicy.placement(Settings(position = Position.BOTTOM), null))
         assertEquals(
             Placement(1400, 200, 100),
-            TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 1400, customTop = 200))
+            TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 1400, customTop = 200), null)
         )
     }
 
     @Test
     fun `size is limited to 70-130 percent`() {
-        assertEquals(70, TbtHostCardPolicy.placement(Settings(scalePercent = 10)).scalePercent)
-        assertEquals(130, TbtHostCardPolicy.placement(Settings(scalePercent = 300)).scalePercent)
+        assertEquals(70, TbtHostCardPolicy.placement(Settings(scalePercent = 10), null).scalePercent)
+        assertEquals(130, TbtHostCardPolicy.placement(Settings(scalePercent = 300), null).scalePercent)
     }
 
     @Test
     fun `the card never leaves the canvas`() {
         val corner = TbtHostCardPolicy.placement(
-            Settings(position = Position.CUSTOM, customCenterX = 5000, customTop = 5000, scalePercent = 130))
+            Settings(position = Position.CUSTOM, customCenterX = 5000, customTop = 5000, scalePercent = 130), null)
         val box = corner.box()
         assertTrue(box.right <= TbtHostCardPolicy.CANVAS_WIDTH - TbtHostCardPolicy.MARGIN)
         assertTrue(box.bottom <= TbtHostCardPolicy.CANVAS_HEIGHT - TbtHostCardPolicy.MARGIN)
         val origin = TbtHostCardPolicy.placement(
-            Settings(position = Position.CUSTOM, customCenterX = -100, customTop = -100)).box()
+            Settings(position = Position.CUSTOM, customCenterX = -100, customTop = -100), null).box()
         assertTrue(origin.x >= TbtHostCardPolicy.MARGIN)
         assertTrue(origin.y >= TbtHostCardPolicy.MARGIN)
     }
@@ -132,7 +148,7 @@ class TbtHostCardPolicyTest {
             for (y in 0..720 step 20) {
                 for (scale in listOf(70, 100, 130)) {
                     val p = TbtHostCardPolicy.placement(
-                        Settings(position = Position.CUSTOM, customCenterX = x, customTop = y, scalePercent = scale))
+                        Settings(position = Position.CUSTOM, customCenterX = x, customTop = y, scalePercent = scale), null)
                     val box = p.box()
                     TbtHostCardPolicy.OEM_ZONES.forEach { zone ->
                         assertFalse("x=$x y=$y scale=$scale -> $p covers $zone", box.intersects(zone))
@@ -145,7 +161,7 @@ class TbtHostCardPolicyTest {
     @Test
     fun `an overlapping card moves to the nearest free side`() {
         // Left third, level with READY: moving right is the smallest move.
-        val p = TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 500, customTop = 350))
+        val p = TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 500, customTop = 350), null)
         assertEquals(350, p.top)
         assertEquals(430 + TbtHostCardPolicy.MARGIN + 275, p.centerX)
     }
@@ -154,16 +170,16 @@ class TbtHostCardPolicyTest {
     fun `config json carries placement style and opacity`() {
         assertEquals(
             "{\"x\":960,\"y\":80,\"scale\":1.00,\"style\":\"glass\",\"opacity\":0.70}",
-            TbtHostCardPolicy.configJson(Settings())
+            TbtHostCardPolicy.configJson(Settings(), null)
         )
         assertEquals(
             "{\"x\":960,\"y\":284,\"scale\":1.15,\"style\":\"glass_blur\",\"opacity\":0.95}",
             TbtHostCardPolicy.configJson(
-                Settings(position = Position.CENTER, scalePercent = 115, style = Style.GLASS_BLUR, opacityPercent = 120))
+                Settings(position = Position.CENTER, scalePercent = 115, style = Style.GLASS_BLUR, opacityPercent = 120), null)
         )
         assertEquals(
             "{\"x\":960,\"y\":80,\"scale\":1.00,\"style\":\"solid\",\"opacity\":0.30}",
-            TbtHostCardPolicy.configJson(Settings(style = Style.SOLID, opacityPercent = 0))
+            TbtHostCardPolicy.configJson(Settings(style = Style.SOLID, opacityPercent = 0), null)
         )
     }
 

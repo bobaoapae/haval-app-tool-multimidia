@@ -47,7 +47,7 @@ function environment(theme) {
     if (theme === 'default') {
         helpers += source.slice(source.indexOf('function isProjectionInDashActive()'), source.indexOf("subscribe('warningActive'"));
     } else {
-        helpers += block(source, 'updateAppDimensions');
+        helpers += `${block(source, 'getBarInsets')}\n${block(source, 'updateAppDimensions')}`;
     }
     const control = source.match(/^window\.control = function \(key, value\) \{[^]*?^\};/m)?.[0];
     const subscription = source.match(/^subscribe\('clusterEnabled', render\);/m)?.[0];

@@ -9,8 +9,9 @@ import kotlin.math.roundToInt
 /**
  * Pure decisions for the host turn-by-turn card (docs/architecture/tbt-host-card.md): who draws
  * the card on the active theme, where the host card goes (the Telas choice, clamped to the
- * cluster's safe area) and what the injected script is told. Since 2026-12-04 (owner) the host card
- * is configured apart from the theme: the theme's `<TurnByTurn x/y/scale>` no longer places it.
+ * cluster's safe area) and what the injected script is told. The host card is configured apart from
+ * the theme (owner, 2026-12-04), except the default Topo position: there the theme's
+ * `<TurnByTurn x/y>` places it, so it stays clear of that theme's header (owner, 2026-12-18).
  */
 object TbtHostCardPolicy {
     const val CANVAS_WIDTH = 1920
@@ -130,10 +131,13 @@ object TbtHostCardPolicy {
     fun themeCardReplaced(theme: ThemeTurnByTurn?, isLegacySport: Boolean, hostReplacesThemeCard: Boolean): Boolean =
         !isLegacySport && (theme?.owner ?: TbtOwner.THEME) == TbtOwner.THEME && hostReplacesThemeCard
 
-    /** Where the Telas choice puts the card, before clamping. The theme has no say. */
-    fun requestedPlacement(settings: Settings): Placement {
+    /**
+     * Where the Telas choice puts the card, before clamping. Topo is where [theme] asks for it
+     * (ApexGT's header is taller, so y = 130); the other choices are the driver's own.
+     */
+    fun requestedPlacement(settings: Settings, theme: ThemeTurnByTurn?): Placement {
         val (x, y) = when (settings.position) {
-            Position.TOP -> DEFAULT_CENTER_X to DEFAULT_TOP
+            Position.TOP -> (theme?.centerX ?: DEFAULT_CENTER_X) to (theme?.top ?: DEFAULT_TOP)
             Position.CENTER -> DEFAULT_CENTER_X to CENTER_TOP
             Position.BOTTOM -> DEFAULT_CENTER_X to BOTTOM_TOP
             Position.CUSTOM -> settings.customCenterX to settings.customTop
@@ -176,11 +180,11 @@ object TbtHostCardPolicy {
         return Placement(x, top, scale)
     }
 
-    fun placement(settings: Settings): Placement = clamp(requestedPlacement(settings))
+    fun placement(settings: Settings, theme: ThemeTurnByTurn?): Placement = clamp(requestedPlacement(settings, theme))
 
     /** `window.__impulseTbt.configure(...)` argument. Numbers and fixed tokens only. */
-    fun configJson(settings: Settings): String {
-        val p = placement(settings)
+    fun configJson(settings: Settings, theme: ThemeTurnByTurn?): String {
+        val p = placement(settings, theme)
         val opacity = settings.opacityPercent.coerceIn(MIN_OPACITY, MAX_OPACITY) / 100.0
         return String.format(
             Locale.US,

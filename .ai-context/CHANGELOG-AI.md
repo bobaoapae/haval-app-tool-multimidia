@@ -1,3 +1,8 @@
+## 2026-12-18 — ApexGT navigation card below its header; two stale CI tests
+
+- `TbtHostCardPolicy`: Topo takes the theme's `<TurnByTurn x/y>` (ApexGT 130, the others 80). Tests: `check-cluster-visibility.mjs` loads `getBarInsets`; `MainScreenGate` fake and assertion in `scripts/virtual-cluster-tests`.
+- Validated: `:app:testDebugUnitTest` 1271 tests, 11 failed (the 10 Windows-only CarPlay ones and `SteeringWheelNativeConfigSourceContractTest`, a source hash; the local `ServiceManager.java` has CRLF, and the CI unit tests pass), 1 skipped. On an LF copy with JDK 17: `npm run check` and the virtual cluster suite (6 tests, 15 host cases) pass. Temporary emulator with sample guidance: card top 130 on ApexGT, 80 on Default and Minimalist. Not tried on the car.
+
 ## 2026-12-18 — Tank size changes reach an open cluster
 
 - `InstrumentProjector2.kt`: the two tank keys added to the preference listener's list. No theme, bridge or contract change.

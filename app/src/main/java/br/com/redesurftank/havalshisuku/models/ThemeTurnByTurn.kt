@@ -23,8 +23,8 @@ enum class TbtOwner(val wire: String) {
 
 /**
  * The optional `<TurnByTurn owner="host" x="960" y="80" scale="100"/>` element of `theme.xml`
- * (additive to contract v1.0). [centerX] / [top] / [scalePercent] are the theme's default
- * placement for the host card ("Padrão do tema" in Telas), or null when not given.
+ * (additive to contract v1.0). [centerX] / [top] place the host card in its default Topo position,
+ * or null when not given. [scalePercent] is parsed but unused.
  */
 data class ThemeTurnByTurn(
     val owner: TbtOwner,
