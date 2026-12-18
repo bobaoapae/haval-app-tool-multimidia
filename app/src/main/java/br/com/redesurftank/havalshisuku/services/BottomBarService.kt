@@ -3678,7 +3678,10 @@ class BottomBarService : LifecycleService() {
             return
         }
 
-        val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+        val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+        )
         val overscanValueRaw = settings.overscan
         val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
@@ -3791,7 +3794,10 @@ class BottomBarService : LifecycleService() {
                                         SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
                                         REFERENCE_OVERSCAN
                                 )
-        val restored = lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
+        val restored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
+        )
         return effectiveOverscanPx(storedDp, restored)
     }
 
@@ -4047,8 +4053,10 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val isRestored =
+                val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                        lastPackage,
                         lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+                )
                 val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 

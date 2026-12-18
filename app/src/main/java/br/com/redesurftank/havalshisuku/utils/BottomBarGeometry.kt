@@ -27,6 +27,21 @@ object BottomBarGeometry {
     /** Apps restored to display 0 get their overscan multiplied (20dp x 3 = the standard bar). */
     const val RESTORED_OVERSCAN_MULTIPLIER = 3
 
+    /**
+     * Apps that always get the restored multiplier. YouTube Music only cleared the bar after a
+     * move back from the cluster (restored, x3) and sat under it after a plain launch; the owner
+     * chose the x3 value for every launch (2026-12-18).
+     */
+    private val ALWAYS_RESTORED_OVERSCAN_PACKAGES = setOf(
+            "app.revanced.android.apps.youtube.music",
+            "com.google.android.apps.youtube.music"
+    )
+
+    /** Whether [packageName] gets the restored multiplier: restored now, or always. */
+    @JvmStatic
+    fun usesRestoredOverscan(packageName: String?, restored: Boolean): Boolean =
+            restored || packageName in ALWAYS_RESTORED_OVERSCAN_PACKAGES
+
     /** The larger size only exists for the v2 bar; the classic bar is always the standard height. */
     @JvmStatic
     fun heightDp(barVersion: String?, barSize: String?): Int =

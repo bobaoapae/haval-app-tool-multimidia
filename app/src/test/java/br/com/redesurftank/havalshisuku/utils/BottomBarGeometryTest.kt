@@ -35,4 +35,19 @@ class BottomBarGeometryTest {
     fun overscan_restoredAppEndsExactlyAtTheLargeBar() {
         assertEquals(90, BottomBarGeometry.effectiveOverscanDp(20, 90, restored = true))
     }
+
+    @Test
+    fun overscan_youTubeMusicAlwaysGetsTheRestoredMultiplier() {
+        val ytMusic = "app.revanced.android.apps.youtube.music"
+        assertEquals(true, BottomBarGeometry.usesRestoredOverscan(ytMusic, restored = false))
+        assertEquals(true, BottomBarGeometry.usesRestoredOverscan("com.google.android.apps.youtube.music", false))
+        assertEquals(false, BottomBarGeometry.usesRestoredOverscan("org.mozilla.firefox", false))
+        assertEquals(true, BottomBarGeometry.usesRestoredOverscan("org.mozilla.firefox", true))
+        assertEquals(false, BottomBarGeometry.usesRestoredOverscan(null, false))
+        // 20 dp override on the 70 dp bar: 70 dp, the bar's full height, on every launch.
+        assertEquals(
+            70,
+            BottomBarGeometry.effectiveOverscanDp(20, 70, BottomBarGeometry.usesRestoredOverscan(ytMusic, false))
+        )
+    }
 }
