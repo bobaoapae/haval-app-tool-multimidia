@@ -1,3 +1,8 @@
+## 2026-12-18 — Tank size changes reach an open cluster
+
+- `InstrumentProjector2.kt`: the two tank keys added to the preference listener's list. No theme, bridge or contract change.
+- Validated: `ClusterPreferenceListenerTest` fails without the fix and passes with it; `:app:testDebugUnitTest` 1270 tests, 10 failed (the same Windows-only CarPlay ones), 1 skipped; 48 -> 44 L live on a temporary emulator with fake data. Not tried on the car.
+
 ## 2026-12-18 — Tank size sent to the themes (`fuelTankLiters`)
 
 - New additive `control()` key, default 60 L; Default 1.4.55, Minimalist 1.0.17 and ApexGT 1.0.22 compute litres from it, like the dashboard card. `fuelVolumeLiters` and the message 113 curve of PR #29 removed. Unrecognised models: 60 L.
