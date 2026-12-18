@@ -33,7 +33,7 @@ function formatFuelDisplay(percent, unit) {
         return { value: String(Math.round(Math.max(0, Math.min(100, value)))), unit: '%' };
     }
 
-    return { value: formatFuelLiters(percent), unit: 'L' };
+    return { value: getState('fuelVolumeLiters') ?? formatFuelLiters(percent), unit: 'L' };
 }
 
 function formatEvPowerKw(value) {
@@ -484,6 +484,7 @@ export function createDashboardInfo() {
             updateBarSegments(fuelSegments, val);
             updateFuelDisplay();
         }),
+        subscribe('fuelVolumeLiters', updateFuelDisplay),
         subscribe('fuelDisplayUnit', updateFuelDisplay),
         subscribe('batteryPercent', val => {
             updateBarSegments(batterySegments, val);
