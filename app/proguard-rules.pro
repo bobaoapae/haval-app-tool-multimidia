@@ -27,6 +27,7 @@
 
 # Shizuku loads the camera feed user service by class name (streams/CameraSource.args).
 -keep class br.com.redesurftank.havalshisuku.streams.CameraFeedService { public <init>(); public *; }
+-keep class br.com.redesurftank.havalshisuku.diagnostics.speed.FdbusSpeedProcess { public static void main(java.lang.String[]); }
 # Run as root by app_process (CameraGuideLines): main() must keep its name.
 -keep class br.com.redesurftank.havalshisuku.streams.GuideLinesTool { public static void main(java.lang.String[]); }
 -keep class br.com.redesurftank.havalshisuku.managers.CameraViewTool { public static void main(java.lang.String[]); }
