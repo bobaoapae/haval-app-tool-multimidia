@@ -332,6 +332,11 @@ public class ServiceManager {
     private IListener.Stub listener;
     private IInputListener.Stub inputListener;
     private IClusterCallback.Stub clusterCallback;
+    private volatile int clusterFuel113 = -1;
+
+    public int getClusterFuel113() {
+        return clusterFuel113;
+    }
     private boolean servicesInitialized = false;
     private boolean hasRunStartupCurtainAutomation = false;
     // Armado no init, consumido por quem chegar primeiro (evento de driving_ready, leitura tardia
@@ -610,6 +615,7 @@ public class ServiceManager {
     }
 
     public void releaseClusterCallback() {
+        clusterFuel113 = -1;
         final IClusterService service = clusterService;
         final IClusterCallback.Stub callback = clusterCallback;
         if (service == null || callback == null) return;
@@ -875,9 +881,19 @@ public class ServiceManager {
 
             Intent clusterIntent = new Intent();
             clusterIntent.setComponent(new ComponentName("com.autolink.clusterservice", "com.autolink.clusterservice.ClusterService"));
+            clusterFuel113 = -1;
             clusterCallback = new IClusterCallback.Stub() {
                 @Override
                 public void callbackMsg(int msgId, ClusterMsgData data) {
+                    if (msgId == 113 && this == clusterCallback) {
+                        int raw = data != null && data.hasIntValue() ? data.getIntValue() : -1;
+                        int valid = raw >= 0 && raw <= 1000 ? raw : -1;
+                        if (valid != clusterFuel113) {
+                            clusterFuel113 = valid;
+                            OnDataChanged("impulse.cluster_fuel_113", Integer.toString(valid));
+                        }
+                        return;
+                    }
                     // Only the cluster-protocol messages we care about. Logging every
                     // msgId floods logcat: registering the callback makes the car dump
                     // ~100 messages at once, which rotates the buffer and destroys the
@@ -1018,6 +1034,8 @@ public class ServiceManager {
                 }
                 @Override public void onServiceDisconnected(ComponentName name) {
                     clusterService = null;
+                    clusterFuel113 = -1;
+                    OnDataChanged("impulse.cluster_fuel_113", "-1");
                     onCarWarningCardChanged(CarWarningCard.onServiceLost());
                 }
             };
