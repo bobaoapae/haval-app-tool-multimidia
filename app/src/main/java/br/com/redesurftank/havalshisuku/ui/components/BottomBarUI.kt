@@ -5271,8 +5271,9 @@ private fun rememberDashboardVehicleSnapshot(
 ): DashboardVehicleSnapshot {
         var speed by remember {
                 mutableStateOf(
-                        serviceManager.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue())
-                                ?: "--"
+                        shownDashboardSpeed(
+                                serviceManager.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue())
+                        )
                 )
         }
         var gear by remember {
@@ -5492,13 +5493,15 @@ private fun rememberDashboardVehicleSnapshot(
         }
 
         DisposableEffect(Unit) {
+                val speedListener = Runnable { speed = shownDashboardSpeed(null) }
+                br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(speedListener)
                 val listener =
                         object : br.com.redesurftank.havalshisuku.listeners.IDataChanged {
                                 override fun onDataChanged(key: String, value: String?) {
                                         if (value == null) return
                                         when (key) {
                                                 CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue() ->
-                                                        speed = value
+                                                        speed = shownDashboardSpeed(value)
                                                 CarConstants.CAR_BASIC_GEAR_STATUS.getValue() ->
                                                         gear = value
                                                 CarConstants.CAR_DRIVE_SETTING_DRIVE_MODE
@@ -5597,7 +5600,10 @@ private fun rememberDashboardVehicleSnapshot(
                                 }
                         }
                 serviceManager.addDataChangedListener(listener)
-                onDispose { serviceManager.removeDataChangedListener(listener) }
+                onDispose {
+                        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(speedListener)
+                        serviceManager.removeDataChangedListener(listener)
+                }
         }
 
         return DashboardVehicleSnapshot(
@@ -8997,6 +9003,10 @@ private fun formatGear(value: String): String {
                 else -> "N"
         }
 }
+
+/** The same speed the cluster shows; [sdkValue] only matters before the first gauge reading. */
+private fun shownDashboardSpeed(sdkValue: String?): String =
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(sdkValue?.toDoubleOrNull())?.toString() ?: "--"
 
 private fun formatSpeed(value: String): String {
         return value.toFloatOrNull()?.roundToInt()?.toString() ?: "--"

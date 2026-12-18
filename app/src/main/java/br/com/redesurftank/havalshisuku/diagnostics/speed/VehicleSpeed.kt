@@ -4,11 +4,15 @@ import android.content.Context
 import android.os.SystemClock
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.CarConstants
-import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
+import br.com.redesurftank.havalshisuku.utils.ClusterSpeedPolicy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/**
+ * The one speed the app shows and compares with limits: cluster, themes, HUD, radar and dashboard.
+ * It is the car's own gauge speed, with no formula; the SDK estimate only covers a missing signal.
+ */
 object VehicleSpeed {
     private val listeners = CopyOnWriteArrayList<Runnable>()
     @Volatile private var session: Session? = null
@@ -30,6 +34,11 @@ object VehicleSpeed {
     }
 
     fun current(): Int? = session?.decision?.kmh
+
+    /** [current], or the estimate from the SDK speed [sdkKmh] before the first reading. */
+    fun shownKmh(sdkKmh: Double?): Int? = current()
+        ?: sdkKmh?.takeIf { it in 0.0..300.0 }?.let { ClusterSpeedPolicy.displayed(it) }
+
     fun addListener(listener: Runnable) { listeners.addIfAbsent(listener) }
     fun removeListener(listener: Runnable) { listeners.remove(listener) }
 
@@ -68,9 +77,7 @@ object VehicleSpeed {
             val manager = ServiceManager.getInstance()
             val sdk = manager.rawVehicleSpeedSample
             val next = selector.select(SystemClock.elapsedRealtimeNanos(), reader.feed,
-                sdk?.kmh, sdk?.receiptNs,
-                preferences.getBoolean(SharedPreferencesKeys.ENABLE_SPEED_ADJUSTMENT.key, false),
-                preferences.getFloat(SharedPreferencesKeys.SPEED_ADJUSTMENT_OFFSET.key, 0f).toDouble())
+                sdk?.kmh, sdk?.receiptNs)
             val alert = br.com.redesurftank.havalshisuku.services.KeyWarningAlert
             val ready = if (alert.isEnabled(preferences) && supportsKeyWarning())
                 manager.peekKeyWarningReady() else false

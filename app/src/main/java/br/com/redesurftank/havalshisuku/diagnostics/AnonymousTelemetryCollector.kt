@@ -39,7 +39,6 @@ object AnonymousTelemetryCollector {
                     SharedPreferencesKeys.ENABLE_AA_CLUSTER_OFFSET to "enable_aa_cluster_offset",
                     SharedPreferencesKeys.CARPLAY_PATCH_AUTO_MOUNT to "carplay_patch_auto_mount",
                     SharedPreferencesKeys.ENABLE_AUTO_BRIGHTNESS to "enable_auto_brightness",
-                    SharedPreferencesKeys.ENABLE_SPEED_ADJUSTMENT to "enable_speed_adjustment",
                     SharedPreferencesKeys.ENABLE_HOT_ROUTER to "enable_hot_router",
                     SharedPreferencesKeys.DISABLE_AVAS to "disable_avas",
                     SharedPreferencesKeys.DISABLE_NATIVE_NAVIGATION to "disable_native_navigation",

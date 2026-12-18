@@ -480,16 +480,9 @@ object HudOverlayModel {
     // HUD shows, not the car's, so off just under 100 too; 95 kept them wide on a "97".
     const val ARC_WIDE_OFF_KMH = 99.5
 
-    /** Wide arcs for [shownKmh] (the HUD's number, see [shownSpeedKmh]), given whether they were wide ([wasWide]): with hysteresis. */
+    /** Wide arcs for [shownKmh] (the HUD's number, VehicleSpeed), given whether they were wide ([wasWide]): with hysteresis. */
     fun wideArcs(shownKmh: Double, wasWide: Boolean): Boolean =
         if (wasWide) shownKmh >= ARC_WIDE_OFF_KMH else shownKmh >= ARC_WIDE_ON_KMH
-
-    /**
-     * The speed the car's own HUD and cluster show for [vehicleKmh] (car.basic.vehicle_speed):
-     * about 7 % more, the original cluster's formula (InstrumentProjector2.getAdjustedSpeed).
-     * At a real 94 km/h the HUD already shows 100.
-     */
-    fun shownSpeedKmh(vehicleKmh: Double): Double = vehicleKmh * 1.07 - vehicleKmh / 180 * 0.02
 
     /**
      * Both arcs a little wider than tall (owner on the car, 2026-10-26: "um pouquinho mais largo,

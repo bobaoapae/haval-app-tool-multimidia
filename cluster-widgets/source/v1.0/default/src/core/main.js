@@ -752,10 +752,7 @@ async function initDecentralizedBridge() {
     // loading the theme while the cluster sat on card 3 dropped to the main menu.
     // (The old `|| 1` also mapped card 0 to 1, since Number('0') is falsy.)
 
-    const handleGraphTelemetry = createGraphTelemetryHandler((key, value) => {
-        const selected = get('selectedVehicleSpeed');
-        if (key !== 'carSpeed' || selected == null || selected === '') setState(key, value);
-    }, {
+    const handleGraphTelemetry = createGraphTelemetryHandler(setState, {
         adjustSpeed: (rawSpeed) => {
             const enabled = bridge.getPreference('enableSpeedAdjustment', 'false') === 'true';
             const offset = parseFloat(bridge.getPreference('speedAdjustmentOffset', '0')) || 0.0;
@@ -978,18 +975,14 @@ async function initDecentralizedBridge() {
                 const rawSpeed = bridge.getCarData("car.basic.vehicle_speed");
                 const enableAdj = value === 'true';
                 const offset = parseFloat(bridge.getPreference('speedAdjustmentOffset', '0')) || 0.0;
-                if (get('selectedVehicleSpeed') == null || get('selectedVehicleSpeed') === '') {
-                    setState('carSpeed', Number(getAdjustedSpeed(rawSpeed, enableAdj, offset)));
-                }
+                setState('carSpeed', Number(getAdjustedSpeed(rawSpeed, enableAdj, offset)));
                 break;
             }
             case "app.preferences.speedAdjustmentOffset": {
                 const rawSpeed = bridge.getCarData("car.basic.vehicle_speed");
                 const enableAdj = bridge.getPreference('enableSpeedAdjustment', 'false') === 'true';
                 const offset = parseFloat(value) || 0.0;
-                if (get('selectedVehicleSpeed') == null || get('selectedVehicleSpeed') === '') {
-                    setState('carSpeed', Number(getAdjustedSpeed(rawSpeed, enableAdj, offset)));
-                }
+                setState('carSpeed', Number(getAdjustedSpeed(rawSpeed, enableAdj, offset)));
                 break;
             }
             case "app.preferences.enableOdometer":
@@ -1097,13 +1090,7 @@ window.control = function (key, value) {
             // Automatically convert numeric strings to numbers for compatibility with components
             val = Number(value);
         }
-        if (key === 'selectedVehicleSpeed') {
-            setState('selectedVehicleSpeed', val);
-            if (val !== '') setState('carSpeed', val);
-        } else if (key !== 'carSpeed' || get('selectedVehicleSpeed') == null ||
-                   get('selectedVehicleSpeed') === '') {
-            setState(key, val);
-        }
+        setState(key, val);
         // warningActive has its own subscription to render() at line 184, so no need for manual trigger here
         logger.leave('window.control');
     } catch (e) {
