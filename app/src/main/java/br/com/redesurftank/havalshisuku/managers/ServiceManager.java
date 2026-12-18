@@ -2710,7 +2710,35 @@ public class ServiceManager {
         }
     }
 
+    public static final class VehicleSpeedSample {
+        public final double kmh;
+        public final long receiptNs;
+
+        VehicleSpeedSample(double kmh, long receiptNs) {
+            this.kmh = kmh;
+            this.receiptNs = receiptNs;
+        }
+    }
+
+    private volatile VehicleSpeedSample rawVehicleSpeedSample;
+
+    public VehicleSpeedSample getRawVehicleSpeedSample() {
+        return rawVehicleSpeedSample;
+    }
+
     public void OnDataChanged(String key, String value) {
+        if (CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue().equals(key)) {
+            VehicleSpeedSample sample = null;
+            try {
+                double kmh = Double.parseDouble(value);
+                if (kmh >= 0 && kmh <= 300) {
+                    sample = new VehicleSpeedSample(kmh, android.os.SystemClock.elapsedRealtimeNanos());
+                }
+            } catch (NumberFormatException | NullPointerException ignored) {
+                // Unavailable or non-numeric OEM value.
+            }
+            rawVehicleSpeedSample = sample;
+        }
         if (key != null && key.contains("door")) {
             Log.w(TAG, "[DOOR_DEBUG] key=" + key + " value=" + value);
         }

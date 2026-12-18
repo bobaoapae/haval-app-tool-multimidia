@@ -1687,6 +1687,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.removeTaskSnapshotListener(taskSnapshotListener)
         dataChangedListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         dataChangedListener = null
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(selectedSpeedListener)
         vehiclePropertyReader.close()
         cardFrost?.stop()
         cardFrost = null
@@ -1776,6 +1777,14 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
         dataChangedListener = listener
         ServiceManager.getInstance().addDataChangedListener(listener)
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(selectedSpeedListener)
+    }
+
+    private val selectedSpeedListener = Runnable {
+        ensureUi {
+            val value = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: ""
+            evaluateJsIfReady(webView, "control('selectedVehicleSpeed', '$value')")
+        }
     }
 
     private fun handleDataChanged(key: String, value: String) {
@@ -2512,6 +2521,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // Speed and Engine
         val speedStr = getAdjustedSpeed(sm.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.value))
         updates["carSpeed"] = speedStr
+        updates["selectedVehicleSpeed"] = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: ""
         updates["engineRPM"] = sm.getData(CarConstants.CAR_BASIC_ENGINE_SPEED.value) ?: "0"
 
         // Modes and Settings
