@@ -1,3 +1,14 @@
+# One speed source; "Ajuste de velocidade" removed — 2026-12-18
+
+- Branch `feature/v10-single-speed-source`: v10 61337e2a + PRs #29, #30, #31 + this change. Not on GitHub, not installed.
+- Owner: the new FDBus speed replaces the old formula everywhere, in the backend, and the adjustment setting goes away.
+- `VehicleSpeed` feeds the cluster, themes, HUD arcs, radar (diagnostics path too) and the dashboard card. Moving/parked checks and trip distance still use the SDK speed.
+- v1.0 themes keep their formula; the bridge sends `ClusterSpeedPolicy.themeInput`. See `docs/architecture/themes-contract-v1.md`. The theme edit from PR #30 (`selectedVehicleSpeed`) was dropped.
+- `SpeedSelection` cross-check: the allowed gap now grows 3 % with speed. With the owner's HUD reading (100 at a real 94) the original limits dropped a healthy signal.
+- Tests: see `CHANGELOG-AI.md`. Two theme checks already fail on v10 (stale tests) and will turn the preview PR red.
+- Risk: the SDK estimate (`displayed`) still covers a missing FDBus signal, and may read about 2 km/h under the HUD near 100.
+- Next, on the car: compare cluster, HUD and dashboard at 60/100/120; start without FDBus; a radar over the limit; the three v1.0 themes. Fuel: cluster and dashboard can differ on the 60 L HEV2 (message 113 vs percentage), owner to decide.
+
 # Minimalist camera: Mostrar reduced to two options; guide lines retry — 2026-12-18
 
 - Owner: the side camera sometimes stayed up without "Sempre"; keep it simple. Minimalist 1.0.16: Mostrar = Neste menu (default) / Sempre; the whole row is greyed out and skipped when the camera is not centred (Sempre is centred-only; OK did nothing on the right, owner 2026-12-18). Em curvas / Ponto cego / Ambos removed with `cameraTriggers.js`; a saved old value falls back to Neste menu. Bridge and contract unchanged (the turn light / steering keys stay in the app for other themes).
