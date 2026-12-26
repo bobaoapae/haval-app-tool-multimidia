@@ -3,7 +3,7 @@
 The four neutral wallpapers get a smooth light that rises from the bottom and fades to black towards the top, darker
 and less saturated than before. The Sport and Eco files are then baked from them the way the theme's CSS draws them
 live (background-blend-mode: luminosity over --wall-base), so D1 and the WebView keep matching.
-Sport and Eco share one almost black picture with faint triangles instead (owner, 2026-12-26: the strong colour
+Sport and Eco share one almost black picture with faint triangles and a very light red or green foot instead (owner, 2026-12-26: the strong colour
 belongs to the inner bars and the dials). The theme shows those same files, so nothing is blended live there.
 
 Run once from this folder: python tone-walls.py [--check]. --violet bakes only the Violeta files from the finished neutral ones, --dark only the Sport and Eco ones. Needs NumPy and Pillow. Keeps the originals as *.orig.*.
@@ -102,8 +102,15 @@ def dark(wall, original):
 
 
 def save_dark(wall, original):
-    for mode in ("sport-", "eco-"):                             # one picture, the names D1 asks for
-        save(mode + wall.lower() + ".webp", dark(wall, original))
+    """One picture, with a breath of the mode's colour at the foot. Without it, the gradient is Dark Diamonds."""
+    rgb = dark(wall, original)
+    if wall == "Gradiente":
+        save("dark-diamonds.webp", rgb)
+    yy, xx = np.mgrid[0:720, 0:1920].astype(float)
+    low = np.clip((yy - 400) / 240, 0, 1) ** 1.6 * np.clip((712 - yy) / 72, 0, 1)
+    low = (low * np.exp(-((xx - 960) / 640) ** 2))[..., None]
+    for mode, tint in (("sport-", (34, 3, 4)), ("eco-", (1, 24, 13))):
+        save(mode + wall.lower() + ".webp", rgb + low * np.array(tint, float) / 255)
 
 
 if "--dark" in sys.argv:

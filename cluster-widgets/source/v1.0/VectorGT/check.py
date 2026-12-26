@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent
 package = root.parents[2] / "Themes/v1.0/VectorGT"
-for asset in ("theme.xml", "thumbnail.png", "car-bg.png", "prisma.webp", "fluxo.webp", "matriz.webp",
+for asset in ("theme.xml", "thumbnail.png", "car-bg.png", "prisma.webp", "fluxo.webp", "matriz.webp", "dark-diamonds.webp",
               "sport-gradiente.webp", "sport-prisma.webp", "sport-fluxo.webp", "sport-matriz.webp",
               "eco-gradiente.webp", "eco-prisma.webp", "eco-fluxo.webp", "eco-matriz.webp"):
     assert (root / asset).read_bytes() == (package / asset).read_bytes()

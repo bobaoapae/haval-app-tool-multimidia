@@ -1,3 +1,9 @@
+# 2026-12-26 — VectorGT 1.0.165: papel de parede Dark Diamonds e pé vermelho/verde
+
+- Sport e Eco: tom bem leve de vermelho ou verde no pé do fundo quase preto, nos quatro papéis de parede.
+- Novo papel de parede "Dark Diamonds" (Telas e menu do cluster): o fundo quase preto com triângulos, em qualquer cor e modo. Em Sport e Eco é a mesma imagem de Gradiente, com o tom do modo.
+- Validação: build, 46 cenários e navegador. 11 testes unitários de CarPlay e volante falham nesta máquina também sem as mudanças (conferido na 230c1a82). Nada testado no carro.
+
 # 2026-12-26 — VectorGT 1.0.164: Sport e Eco com barras fortes em fundo escuro; opções das barras dependem de "Ocultar"
 
 - Escolha do dono entre quatro propostas: vermelho e verde fortes só nas barras internas e no preenchimento dos mostradores; níveis de combustível e bateria prateados; vidro grafite. Vale também para a cor Vermelho Sport.

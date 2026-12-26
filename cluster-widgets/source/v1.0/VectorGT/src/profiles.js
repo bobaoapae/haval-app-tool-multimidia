@@ -6,7 +6,7 @@
     var PREFERENCE = "vectorGTProfile";
     var CANONICAL = "app.preferences." + PREFERENCE;
     var SNAKE = "vectorGT_profile";
-    var WALLPAPERS = ["Gradiente", "Prisma", "Fluxo", "Matriz"];
+    var WALLPAPERS = ["Gradiente", "Prisma", "Fluxo", "Matriz", "Dark Diamonds"];
     var WALL_KEY = "vectorGTWallpaper";
     // Colour of the two glass sheets in Normal (owner 2026-12-21; Sport and Eco keep red and olive). Names must
     // match the <options> of vector_gt_sheets in theme.xml and the [data-sheets] rules in vector.css.
@@ -38,6 +38,11 @@
         return palette.look || (mode === "SPORT" || mode === "ECO" ? mode : "NORMAL");
     }
     function backgroundFile(name, look) {
+        // What Gradiente is in Sport and Eco, for every mode.
+        if (name === "Dark Diamonds") {
+            if (look !== "SPORT" && look !== "ECO") return "dark-diamonds.webp";
+            name = WALLPAPERS[0];
+        }
         if (look === "SPORT" || look === "ECO" || look === "VIOLETA") return look.toLowerCase() + "-" + name.toLowerCase() + ".webp";
         return name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp";
     }

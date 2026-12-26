@@ -237,7 +237,8 @@
 #g20.is-warning .vector-pager{display:none}
 #g20[data-look="VIOLETA"]{--wall-base:#33215c;--wall-blend:luminosity}   /* violeta-*.webp on D1, see tone-walls.py */
 /* Dark graphite with faint triangles; the strong colour is in the bars and dials (owner 2026-12-26). D1 shows the same picture. */
-#g20:is([data-look="SPORT"],[data-look="ECO"]){--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}
+#g20[data-look="SPORT"]{--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}
+#g20[data-look="ECO"]{--wall-base:#000;--wall-image:url("../eco-gradiente.webp")}
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -1044,9 +1045,13 @@
 #g20[data-wall="Prisma"]{--wall-image:url("../prisma.webp")}
 #g20[data-wall="Fluxo"]{--wall-image:url("../fluxo.webp")}
 #g20[data-wall="Matriz"]{--wall-image:url("../matriz.webp")}
-#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
-#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
-#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
+#g20[data-wall="Dark Diamonds"]:not([data-look="SPORT"]):not([data-look="ECO"]){--wall-base:#000;--wall-blend:normal;--wall-image:url("../dark-diamonds.webp")}
+#g20[data-look="SPORT"][data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
+#g20[data-look="ECO"][data-wall="Prisma"]{--wall-image:url("../eco-prisma.webp")}
+#g20[data-look="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
+#g20[data-look="ECO"][data-wall="Fluxo"]{--wall-image:url("../eco-fluxo.webp")}
+#g20[data-look="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
+#g20[data-look="ECO"][data-wall="Matriz"]{--wall-image:url("../eco-matriz.webp")}
 #g20-menu[data-view="vehicle"] .g20-chip ~ b{font-size:18px;white-space:nowrap}
 /* Driving settings above, looks below: a hairline and a small name between them (owner 2026-12-21). */
 .g20-group{
