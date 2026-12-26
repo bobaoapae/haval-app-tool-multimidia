@@ -175,6 +175,12 @@
 - Animação da troca de card: números e linhas são pintados uma vez e só movidos; pintados a cada quadro, o carro caiu de 59 para 30 fps.
 - `check.py` (872 leituras, agora com papel de parede) e `check-ac-focus-themes.mjs` OK. No carro (tema com a imagem própria, sem mapa): 60 fps parado, ~50 fps na troca de card. O dono viu a troca de papel de parede: quase junta, aprovada (2026-12-22).
 
+## 2026-12-26 — VectorGT 1.0.163: brilho só nas barras
+
+- Pedido do dono: o brilho fica só no preenchimento das barras (velocidade e potência). Os números da escala, a velocidade grande e a potência voltam a ficar sem luz colorida.
+- Página local: linha "Cores" com quatro propostas de Sport/Eco (`vector-demo.js`, `dev/vectorgt-cores/`), só para escolha; nada disso vai no pacote do tema. Falta o dono escolher.
+- Validação: build, 46 cenários e navegador. Não testado no carro.
+
 ## 2026-12-26 — VectorGT 1.0.162: marcha, facetas, fundo da Potência, cores Sport/Eco e brilho
 
 - Velocidade no centro: a marcha fica no fim do mostrador direito, como nas outras páginas (Normal e Lateral).

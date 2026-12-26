@@ -331,11 +331,57 @@
     function sync() {
         menu.value = root.getAttribute("data-wall");
         var image = window.G20Colors.backgroundFile(menu.value, root.getAttribute("data-look"));
+        image = ideaWall && ideaWall(root.getAttribute("data-look")) || image;
         document.querySelectorAll(".g20-demo-back,.g20-demo-mask").forEach(function (el) {
             el.style.backgroundImage = 'url("' + image + '")';
         });
         controls.parentNode.closest(".g20-demo-panel").querySelector("[data-color]").value = root.getAttribute("data-color");
     }
+    // Preview only: four places for the strong red (Sport) and green (Eco), to choose from (2026-12-26).
+    var idea = document.createElement("div"), ideaStyle = document.createElement("style"), ideaWall = null;
+    idea.innerHTML = "<b>Cores</b>";
+    [["", "Atual"], ["1", "1 · Mostradores"], ["2", "2 · Barras"], ["3", "3 · Horizonte"], ["4", "4 · Fundo forte"]]
+        .forEach(function (o) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.style.whiteSpace = "nowrap";
+            button.textContent = o[1];
+            button.addEventListener("click", function () { paintIdea(o[0]); });
+            idea.appendChild(button);
+        });
+    document.head.appendChild(ideaStyle);
+    controls.parentNode.parentNode.insertBefore(idea, controls.parentNode);
+    controls.parentNode.style.cssText = "flex-wrap:wrap;row-gap:12px";   // the row was wider than the page
+    function paintIdea(n) {
+        [].forEach.call(idea.querySelectorAll("button"), function (button, i) {
+            button.style.borderColor = button.style.color = i === Number(n) ? "#7fd4ff" : "";
+        });
+        var folder = "../../../dev/vectorgt-cores/", css = "";
+        [["SPORT", "sport", ["#ff2a17", "#ff7a5c", "#a80d04"], ["#240504", "#9c120b", "#ee2a1b", "#ff9d85"]],
+         ["ECO", "eco", ["#16dd74", "#93ffbd", "#047a3b"], ["#03231a", "#0a7a45", "#19d873", "#a9ffca"]]].forEach(function (c) {
+            var at = '#g20[data-look="' + c[0] + '"][data-look][data-idea="' + n + '"]', strong = c[2], glass = c[3];
+            var bars = n === "2" ? glass : ["#0d0f12", "#22262c", "#3a4048", "#87919b"];
+            var dial = n === "1" || n === "3" ? strong : ["#c9d3de", "#ffffff", "#5d6875"];
+            var wall = { 1: "grafite", 2: "grafite", 3: "pe-" + c[1], 4: "forte-" + c[1] }[n];
+            css += at + "," + at + ".high-draw," + at + ".extreme-draw," + at + ".efficient{--glass-shadow:" + bars[0] + ";--glass-mid:" + bars[1] + ";--glass-hot:" + bars[2] +
+                ";--glass-gold:" + bars[3] + ";--glass-foot:" + (n === "3" ? strong[0] : bars[3]) + ";--wall-base:#000;--wall-blend:normal;--wall-image:url(" +
+                new URL(folder + wall + ".webp", location.href) + ");--g20-primary:" + strong[0] + "!important;--g20-light:" + strong[1] + "!important;--g20-deep:" + strong[2] + "!important}" +
+                at + " #glass stop{stop-color:#121519}" + at + " #glass stop:nth-child(even){stop-color:#2b3037}" +
+                at + " #backing stop," + at + " #prism stop{stop-color:#171a1f}" + at + " #backing stop:nth-child(3){stop-color:#090a0c}" +
+                at + " .track{fill:#0f1114}" + at + " .meter{fill:#191c21}" +
+                at + " .side-gauge," + at + " .power .side-gauge{color:" + (dial === strong ? strong[1] : dial[0]) + "}" +
+                at + " .level," + at + " .power .level{fill:" + dial[0] + "}" +
+                at + " .foot-glint{opacity:" + (n === "2" ? .45 : 0) + "}" + at + " .g20-fade::after{content:none!important}";
+        });
+        ideaStyle.textContent = n ? css : "";
+        root.setAttribute("data-idea", n);
+        ideaWall = n ? function (look) {
+            var eco = look === "ECO", sport = look === "SPORT";
+            return !eco && !sport ? null : folder + (n < 3 ? "grafite" : (n === "3" ? "pe-" : "forte-") + (eco ? "eco" : "sport")) + ".webp";
+        } : null;
+        sync();
+    }
+    paintIdea("");
     var observer = new MutationObserver(sync);
     observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color", "data-look"] });
     menu.addEventListener("input", change);

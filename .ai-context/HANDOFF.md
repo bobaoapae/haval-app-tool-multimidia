@@ -1,3 +1,9 @@
+# 2026-12-26 — VectorGT 1.0.163: brilho só nas barras
+
+- Pedido do dono: o brilho fica só no preenchimento das barras (velocidade e potência). Os números da escala, a velocidade grande e a potência voltam a ficar sem luz colorida.
+- Página local: linha "Cores" com quatro propostas de Sport/Eco (`vector-demo.js`, `dev/vectorgt-cores/`), só para escolha; nada disso vai no pacote do tema. Falta o dono escolher.
+- Validação: build, 46 cenários e navegador. Não testado no carro.
+
 # 2026-12-26 — VectorGT 1.0.162: marcha, facetas, fundo da Potência, cores Sport/Eco e brilho
 
 - Velocidade no centro: a marcha fica no fim do mostrador direito, como nas outras páginas (Normal e Lateral).

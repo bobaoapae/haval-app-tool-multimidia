@@ -1168,11 +1168,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .wing .outer-light{stroke:var(--g20-primary);stroke-linejoin:round}
 .side-gauge .outer-light{stroke:currentColor;stroke-linejoin:round}
 .power.recovering .wing .outer-light{stroke:#42ebad}
-/* A still light from the scale onto its numbers, and one behind the large speed. */
-.number-light path{fill:var(--g20-primary);fill-opacity:.055}
+/* The glow belongs to the bars alone; the numbers stay plain white (owner, 2026-12-26). */
 #g20 .number{fill:#fff}
-#g20 .g20-speed strong{text-shadow:0 0 5px #000,0 0 32px var(--g20-primary)}
-#g20 .g20-metric-kw strong{text-shadow:0 0 5px #000,0 0 24px var(--g20-primary)}
 #g20 .cursor{filter:drop-shadow(0 0 5px #fffc)}
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
@@ -3177,8 +3174,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
 
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
     function halo(id, small) {
-        // Wide to narrow: the light falls off softly without a filter (owner, 2026-12-26: more glow, easier to read).
-        return (small ? [[32, .09], [14, .21]] : [[60, .07], [38, .1], [22, .16], [10, .3]]).map(function (ring) {
+        // Wide to narrow: the light falls off softly without a filter. It stops short of the scale's numbers (owner, 2026-12-26).
+        return (small ? [[32, .09], [14, .21]] : [[34, .08], [26, .1], [18, .15], [10, .26], [4, .4]]).map(function (ring) {
             return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="' + ring[0] + '" opacity="' + ring[1] + '"/>';
         }).join('');
     }
@@ -3272,9 +3269,6 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'
-            + '<g class="detail number-light">' + [88, 98, 109, 121, 134, 148].map(function (width) {
-                return '<path d="' + ribbon(start,.985,75,width) + '"/>';
-            }).join('') + '</g>'
             + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
             + '<path class="detail" fill="none" stroke="#e4f9ff" stroke-width="1.2" stroke-opacity=".36" d="' + rail(start,.98,18) + '"/>'
             + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(start,.993,75) + '"/>'

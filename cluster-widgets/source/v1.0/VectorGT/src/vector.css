@@ -773,11 +773,8 @@
 .wing .outer-light{stroke:var(--g20-primary);stroke-linejoin:round}
 .side-gauge .outer-light{stroke:currentColor;stroke-linejoin:round}
 .power.recovering .wing .outer-light{stroke:#42ebad}
-/* A still light from the scale onto its numbers, and one behind the large speed. */
-.number-light path{fill:var(--g20-primary);fill-opacity:.055}
+/* The glow belongs to the bars alone; the numbers stay plain white (owner, 2026-12-26). */
 #g20 .number{fill:#fff}
-#g20 .g20-speed strong{text-shadow:0 0 5px #000,0 0 32px var(--g20-primary)}
-#g20 .g20-metric-kw strong{text-shadow:0 0 5px #000,0 0 24px var(--g20-primary)}
 #g20 .cursor{filter:drop-shadow(0 0 5px #fffc)}
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
