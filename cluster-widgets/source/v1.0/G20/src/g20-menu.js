@@ -57,12 +57,12 @@
             if (mount.getAttribute("data-hide-media") !== "true") {
                 pages.splice(pages.length - 1, 0, { id: "media", title: "Mídia" });
             }
-            settings = SETTINGS.concat([
+            // First of its part: it decides whether the settings of the inner bars apply.
+            settings = SETTINGS.concat(colors.inner ? [{ title: "Internas", field: "inner", choices: colors.inner }] : [], [
                 { title: "Cor", field: "color", choices: colors },
                 { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
             ]);
             // The glass sheets' own colour and animation; `group` opens a new part of the list.
-            if (colors.inner) settings.push({ title: "Internas", field: "inner", choices: colors.inner });
             if (colors.sheets) settings.push({ title: "Barras", field: "sheets", choices: colors.sheets });
             if (colors.speedBars) settings.push({ title: "Velocidade", field: "speedBars", choices: colors.speedBars });
             if (colors.bars) settings.push({ title: "Animação", field: "bars", choices: colors.bars });
@@ -284,6 +284,9 @@
             if (item.field === "propulsion" && value === 0 && state.reserve === 2) return state.reserveSoc === null ? "HEV Prior." : "HEV " + number(state.reserveSoc) + "%";
             return value === null ? "--" : LABELS[item.field][value];
         }
+
+        // A setting that does nothing with the others as they are, see `off` in VectorGT's profiles.js.
+        function isOff(item) { return Boolean(item.choices && item.choices.off && item.choices.off()); }
 
         function renderList(id, focus, label) {
             var list = rows[id];
@@ -570,10 +573,12 @@
             });
             if (current === "vehicle") renderList("vehicle", settingIndex, function (row, index) {
                 var item = settings[index];
-                text("set-" + item.field, item.choices ? (item.choices.label || item.choices.current)() : settingLabel(item));
+                var off = isOff(item);
+                row.classList.toggle("is-off", off);
+                text("set-" + item.field, off ? "Ocultas" : item.choices ? (item.choices.label || item.choices.current)() : settingLabel(item));
                 var chip = el["chip-" + item.field];
                 if (chip) {
-                    chip.hidden = Boolean(item.choices.label) && item.choices.label() !== item.choices.current();
+                    chip.hidden = off || Boolean(item.choices.label) && item.choices.label() !== item.choices.current();
                     picture(chip, item.choices, item.choices.names.indexOf(item.choices.current()), 50);
                 }
                 row.classList.toggle("is-pending", Boolean(pending && Object.prototype.hasOwnProperty.call(pending, item.field)));
@@ -714,7 +719,9 @@
                 else if (key === "ENTER_LONG" && trip === "B") send([], { tripBDistance: 0 }, "RESET_DRIVE_INFO");
             } else if (page === "vehicle") {
                 if (!open) { if (key === "ENTER") open = true; }
-                else if (step) settingIndex = (settingIndex + step + settings.length) % settings.length;
+                else if (step) {
+                    do { settingIndex = (settingIndex + step + settings.length) % settings.length; } while (isOff(settings[settingIndex]));
+                } else if (isOff(settings[settingIndex])) return;
                 else if (settings[settingIndex].choices) {
                     if (key === "ENTER") {
                         choices = settings[settingIndex].choices;

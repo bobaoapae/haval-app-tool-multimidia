@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -5582,6 +5583,13 @@ fun ThemeSettingsDialog(
     var selectedGroup by remember(groups) { mutableStateOf(groups.firstOrNull() ?: defaultGroup) }
     val visibleConfigs = groupedConfigs[selectedGroup].orEmpty()
 
+    // Every save counts here, so a setting that depends on another (<disabledWhen>) follows at once.
+    var saves by remember { mutableIntStateOf(0) }
+    fun save(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+        saves++
+    }
+
     // One shared listState across tabs, so a tab switch has to rewind it - otherwise
     // arriving on a short tab leaves it scrolled past its own content.
     LaunchedEffect(selectedGroup) { listState.scrollToItem(0) }
@@ -5664,8 +5672,24 @@ fun ThemeSettingsDialog(
                         items(visibleConfigs, key = { it.id }) { config ->
                             val scopedKey = "theme_config_${theme.folderName}_${config.stateVariable}"
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(config.label, color = Color(0xFFB0B8C4), fontSize = 13.sp)
+                            val disabledBy = remember(config, saves) {
+                                config.disabledBy(theme.configurations) {
+                                    prefs.getString("theme_config_${theme.folderName}_${it.stateVariable}", it.defaultValue)
+                                        ?: it.defaultValue
+                                }
+                            }
+
+                            Box {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.alpha(if (disabledBy != null) 0.35f else 1f)
+                            ) {
+                                Text(
+                                    if (disabledBy == null) config.label
+                                    else "${config.label} (não se aplica com \"${disabledBy.label}\")",
+                                    color = Color(0xFFB0B8C4),
+                                    fontSize = 13.sp
+                                )
 
                                 when (config.type) {
                                     "boolean" -> {
@@ -5696,7 +5720,7 @@ fun ThemeSettingsDialog(
                                                         .clickable {
                                                             val newVal = option == "Ativado"
                                                             checked = newVal
-                                                            prefs.edit().putString(scopedKey, newVal.toString()).apply()
+                                                            save(scopedKey, newVal.toString())
                                                         }
                                                         .padding(vertical = 10.dp),
                                                     contentAlignment = Alignment.Center
@@ -5719,7 +5743,7 @@ fun ThemeSettingsDialog(
                                             value = textVal,
                                             onValueChange = { newVal ->
                                                 textVal = newVal
-                                                prefs.edit().putString(scopedKey, newVal).apply()
+                                                save(scopedKey, newVal)
                                             },
                                             keyboardOptions = KeyboardOptions(
                                                 keyboardType = if (config.type == "number") KeyboardType.Number else KeyboardType.Text
@@ -5739,7 +5763,7 @@ fun ThemeSettingsDialog(
                                             // <options> doubles as the preset swatch list for color configs.
                                             presets = config.options,
                                             onCommit = { hex ->
-                                                prefs.edit().putString(scopedKey, hex).apply()
+                                                save(scopedKey, hex)
                                             }
                                         )
                                     }
@@ -5749,7 +5773,7 @@ fun ThemeSettingsDialog(
                                             initialCsv = prefs.getString(scopedKey, config.defaultValue)
                                                 ?: config.defaultValue,
                                             onCommit = { csv ->
-                                                prefs.edit().putString(scopedKey, csv).apply()
+                                                save(scopedKey, csv)
                                             }
                                         )
                                     }
@@ -5773,7 +5797,7 @@ fun ThemeSettingsDialog(
                                                 selected = selectedOption,
                                                 onSelect = { option ->
                                                     selectedOption = option
-                                                    prefs.edit().putString(scopedKey, option).apply()
+                                                    save(scopedKey, option)
                                                 }
                                             )
                                         } else ThemeTextOptions(
@@ -5781,7 +5805,7 @@ fun ThemeSettingsDialog(
                                             selected = selectedOption,
                                             onSelect = { option ->
                                                 selectedOption = option
-                                                prefs.edit().putString(scopedKey, option).apply()
+                                                save(scopedKey, option)
                                             }
                                         )
                                     }
@@ -5790,6 +5814,15 @@ fun ThemeSettingsDialog(
                                     // <default>, which the bridge serves unchanged.
                                     else -> {}
                                 }
+                            }
+                            // Takes the taps while disabled; dragging still scrolls the list.
+                            if (disabledBy != null) Box(
+                                modifier = Modifier.matchParentSize().clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {}
+                                )
+                            )
                             }
                         }
                     }

@@ -28,7 +28,7 @@
     var PALETTES = [
         { name: "Adaptativo", look: "", primary: "#298cff", light: "#7deaff", deep: "#123788" },
         { name: "Azul Polar", look: "AZUL", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
-        { name: "Vermelho Sport", look: "SPORT", primary: "#e3303a", light: "#ff6b66", deep: "#7d1420" },
+        { name: "Vermelho Sport", look: "SPORT", primary: "#ff2a17", light: "#ff7a5c", deep: "#a80d04" },
         { name: "Violeta", look: "VIOLETA", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
     ];
 
@@ -262,6 +262,8 @@
         var speedBarChoice = choice(SPEED_BARS, "data-speed-bars", SPEED_BARS_KEY, function () { return speedBars; }, setSpeedBars);
         innerChoice.art = 4;
         speedBarChoice.art = 5;
+        // With the bars hidden their other settings do nothing: the list dims and skips them.
+        [sheetChoice, barChoice, speedBarChoice].forEach(function (entry) { entry.off = function () { return inner !== INNER[0]; }; });
         return {
             keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY,
                 "app.preferences." + INNER_KEY, "app.preferences." + CUSTOM_KEY, "app.preferences." + SPEED_BARS_KEY].concat(HOST_WALL_KEYS),

@@ -166,6 +166,7 @@ under the `stateVariable` name.
 | `<stateVariable>` | The name your JS reads. Scoped per theme internally, so two themes may reuse a name safely. |
 | `<group>` | **Optional.** Tab this setting appears under. |
 | `<optionImages>` | **Optional, `combo` only.** Comma-separated file names, one per option in `<options>` order. |
+| `<disabledWhen>` | **Optional.** `id=value` of another setting in the same file. See below. |
 
 **Groups / tabs.** `<group>` only organises the dialog — it carries no runtime meaning and
 never reaches your JavaScript.
@@ -190,7 +191,11 @@ image above the option label.
 Minimalist's `traction_icon_style` is the reference. Its previews come from
 `source/v1.0/minimalist/scripts/make-traction-previews.py`.
 
-`<group>`, `<optionImages>` and the `color` type are additive extensions of the `v1.0`
+**Settings that depend on another.** `<disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>` dims the
+setting and ignores touches while the setting with that `<id>` has that value (`true`/`false` for `boolean`, the
+option text for `combo`). The stored choice is kept and your JavaScript still receives it. VectorGT is the reference.
+
+`<group>`, `<optionImages>`, `<disabledWhen>` and the `color` type are additive extensions of the `v1.0`
 contract. Older app builds ignore them: they show plain pills, or fall back to the declared
 `<default>`.
 

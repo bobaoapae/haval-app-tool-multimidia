@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.163</version>
+    <version>1.0.164</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
@@ -26,6 +26,15 @@
     <!-- Keep the host fallback position when the driver selects the standard card. -->
     <TurnByTurn owner="theme" x="960" y="80"/>
     <configurations>
+        <!-- First: the settings of the inner bars below do not apply while it is on (owner 2026-12-26). -->
+        <configuration>
+            <id>vector_gt_hide_inner_bars</id>
+            <label>Ocultar barras internas</label>
+            <type>boolean</type>
+            <default>false</default>
+            <stateVariable>vectorGTHideInnerBars</stateVariable>
+            <group>Aparência</group>
+        </configuration>
         <!-- Names must match PALETTES in src/profiles.js. Only Adaptativo follows the driving mode. Pictures: bake-options.py. -->
         <configuration>
             <id>vectorGT_profile</id>
@@ -57,6 +66,7 @@
             <default>Dourado</default>
             <stateVariable>vectorGTSheets</stateVariable>
             <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
         </configuration>
         <!-- The colour of the option Personalizada above; <options> are only suggestions, the picker takes any colour. -->
         <configuration>
@@ -67,15 +77,7 @@
             <default>#FF7A2F</default>
             <stateVariable>vectorGTCustomSheet</stateVariable>
             <group>Aparência</group>
-        </configuration>
-        <!-- Works in every colour and driving mode. -->
-        <configuration>
-            <id>vector_gt_hide_inner_bars</id>
-            <label>Ocultar barras internas</label>
-            <type>boolean</type>
-            <default>false</default>
-            <stateVariable>vectorGTHideInnerBars</stateVariable>
-            <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
         </configuration>
         <!-- Names must match SPEED_BARS in src/profiles.js. -->
         <configuration>
@@ -87,6 +89,7 @@
             <default>2 barras</default>
             <stateVariable>vectorGTSpeedBars</stateVariable>
             <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
         </configuration>
         <!-- Names must match BARS in src/profiles.js. -->
         <configuration>
@@ -98,6 +101,7 @@
             <default>Reflexos</default>
             <stateVariable>vectorGTBars</stateVariable>
             <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
         </configuration>
         <!-- The facets below rpm and power. Off, both readings move down into their place. -->
         <configuration>

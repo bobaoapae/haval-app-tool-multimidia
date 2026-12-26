@@ -3,11 +3,10 @@
 The four neutral wallpapers get a smooth light that rises from the bottom and fades to black towards the top, darker
 and less saturated than before. The Sport and Eco files are then baked from them the way the theme's CSS draws them
 live (background-blend-mode: luminosity over --wall-base), so D1 and the WebView keep matching.
-Sport is its own artwork instead (owner, 2026-12-21: smooth from the bottom up, the blue one's triangles; 2026-12-26:
-dark wine red, the strong red was too much). The
-theme shows those same files, so nothing is blended live in Sport.
+Sport and Eco share one almost black picture with faint triangles instead (owner, 2026-12-26: the strong colour
+belongs to the inner bars and the dials). The theme shows those same files, so nothing is blended live there.
 
-Run once from this folder: python tone-walls.py [--check]. --violet bakes only the Violeta files from the finished neutral ones, --sport only the Sport ones. Needs NumPy and Pillow. Keeps the originals as *.orig.*.
+Run once from this folder: python tone-walls.py [--check]. --violet bakes only the Violeta files from the finished neutral ones, --dark only the Sport and Eco ones. Needs NumPy and Pillow. Keeps the originals as *.orig.*.
 """
 import shutil
 import sys
@@ -21,8 +20,7 @@ NEUTRAL = {"Gradiente": "car-bg.png", "Prisma": "prisma.webp", "Fluxo": "fluxo.w
 # Must equal --wall-base in src/vector.css.
 BASE_OLD = {"SPORT": (0x82, 0x0F, 0x04), "ECO": (0x13, 0x55, 0x4A)}
 BASE = {"SPORT": (0x4A, 0x26, 0x22), "ECO": (0x17, 0x40, 0x3A), "VIOLETA": (0x33, 0x21, 0x5C)}
-RED = [(0, (0, 0, 0)), (.12, (17, 8, 11)), (.28, (42, 14, 19)), (.5, (84, 24, 31)), (.75, (150, 52, 56)), (1, (225, 160, 155))]
-GLOW, LINES = (44, 15, 20), (150, 38, 46)                  # Sport gradient: the soft light, the triangle lines
+GLOW, LINES = (11, 12, 15), (120, 132, 148)               # Sport and Eco: the soft light, the triangle lines
 DARK, GREY = 0.62, 0.45          # overall level, share of each pixel's colour moved to grey
 
 
@@ -57,15 +55,8 @@ def save(name, rgb):
         image.save(root / name, quality=95, use_sharp_yuv=True)   # keeps thin coloured lines
 
 
-def red(level):
-    """Black to wine red. A plain tint went brown in the lights."""
-    at = [stop for stop, _ in RED]
-    return np.stack([np.interp(level, at, [c[i] / 255 for _, c in RED]) for i in range(3)], axis=-1)
-
-
-def sport_gradient():
-    """The blue wallpaper in red (owner, 2026-12-21): the same soft glow and the same thin triangle lines,
-    drawn anew so the lines are more saturated than the glow and the rise from black is long and even."""
+def dark_gradient():
+    """Graphite with the blue wallpaper's soft glow and thin triangle lines, faint enough for the numbers."""
     yy, xx = np.mgrid[0:720, 0:1920].astype(float)
     t = np.clip((yy - 70) / (600 - 70), 0, 1)
     rise = (t * t * (3 - 2 * t)) ** 1.7                        # black at the top, full a little above the foot
@@ -79,7 +70,7 @@ def sport_gradient():
     for x, y, pitch, phase in ((1, 0, 76, 0), (.5, .8660254, 38, 1), (-.5, .8660254, 38, 1)):
         away = np.abs((x * xx + y * yy - phase + pitch / 2) % pitch - pitch / 2)
         line = np.maximum(line, np.exp(-(away / 1.25) ** 2))
-    show = (glow ** .8 * .115 * line)[..., None]
+    show = (glow ** .8 * .11 * line)[..., None]
     rgb = glow[..., None] * np.array(GLOW, float) / 255
     rgb = rgb + (np.array(LINES, float) / 255 - rgb) * show
     noise = np.random.default_rng(7).uniform(-.5, .5, glow.shape)[..., None] / 255   # no banding in the dark end
@@ -103,13 +94,21 @@ if "--check" in sys.argv:
 y = np.arange(720, dtype=float)[:, None, None]
 t = np.clip((y - 60) / (650 - 60), 0, 1)
 rise = DARK * (0.08 + 0.92 * t * t * (3 - 2 * t))            # black at the top, the light grows towards the bottom
-def sport(wall, original):
-    return sport_gradient() if wall == "Gradiente" else red(lum(load(original)) * (0.25 + 0.75 * rise / DARK)[..., 0] * 1.05)
+def dark(wall, original):
+    if wall == "Gradiente":
+        return dark_gradient()
+    level = lum(load(original)) * (0.25 + 0.75 * rise / DARK)[..., 0] * .3
+    return level[..., None] * np.array([.88, .95, 1.08])
 
 
-if "--sport" in sys.argv:
+def save_dark(wall, original):
+    for mode in ("sport-", "eco-"):                             # one picture, the names D1 asks for
+        save(mode + wall.lower() + ".webp", dark(wall, original))
+
+
+if "--dark" in sys.argv:
     for wall, name in NEUTRAL.items():
-        save("sport-" + wall.lower() + ".webp", sport(wall, name.replace(".", ".orig.", 1)))
+        save_dark(wall, name.replace(".", ".orig.", 1))
     sys.exit()
 
 for wall, name in NEUTRAL.items():
@@ -120,9 +119,9 @@ for wall, name in NEUTRAL.items():
     grey = lum(rgb)[..., None]
     rgb = (rgb + (grey - rgb) * GREY) * rise
     save(name, rgb)
-    save("sport-" + wall.lower() + ".webp", sport(wall, original.name))
+    save_dark(wall, original.name)
     for mode, base in BASE.items():
-        if mode == "SPORT":
+        if mode != "VIOLETA":
             continue
         save(mode.lower() + "-" + wall.lower() + ".webp", tinted(rgb, base))
     print(wall, "mean", round(float(rgb.mean() * 255), 1))

@@ -469,6 +469,7 @@ class ThemeManager private constructor(val context: Context) {
             var configOptions = ""
             var configGroup = ""
             var configOptionImages = ""
+            var configDisabledWhen = ""
 
             var fuelMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 0, y = 520, width = 380, height = 200)
             var batteryMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1540, y = 520, width = 380, height = 200)
@@ -555,7 +556,7 @@ class ThemeManager private constructor(val context: Context) {
                         "configurations" -> inConfigurations = true
                         "configuration" -> {
                             inConfiguration = true
-                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""; configOptionImages = ""
+                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""; configOptionImages = ""; configDisabledWhen = ""
                         }
                         "id" -> if (inConfiguration) configId = parser.nextText().trim()
                         "label" -> if (inConfiguration) configLabel = parser.nextText().trim()
@@ -568,6 +569,8 @@ class ThemeManager private constructor(val context: Context) {
                         "group" -> if (inConfiguration) configGroup = parser.nextText().trim()
                         // Optional preview picture per option; see ThemeConfig.optionImages.
                         "optionImages" -> if (inConfiguration) configOptionImages = parser.nextText().trim()
+                        // Optional "id=value" on another setting; see ThemeConfig.disabledWhen.
+                        "disabledWhen" -> if (inConfiguration) configDisabledWhen = parser.nextText().trim()
                     }
                 } else if (eventType == XmlPullParser.END_TAG) {
                     when (tagName) {
@@ -578,7 +581,7 @@ class ThemeManager private constructor(val context: Context) {
                             if (configId.isNotEmpty() && configStateVar.isNotEmpty()) {
                                 val opts = if (configOptions.isNotEmpty()) configOptions.split(",").map { it.trim() } else emptyList()
                                 val optImages = if (configOptionImages.isNotEmpty()) configOptionImages.split(",").map { it.trim() } else emptyList()
-                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup, optImages))
+                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup, optImages, configDisabledWhen))
                             }
                         }
                     }

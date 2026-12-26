@@ -2,10 +2,10 @@
    data-drive stays for what the mode changes in the readings. */
 /* Keep G20's projection fades, OEM masks, host card and warning cutouts. */
 #g20[data-look="SPORT"] {
-    --g20-primary:#e3303a!important; --g20-light:#ff6b66!important; --g20-deep:#7d1420!important;
+    --g20-primary:#ff2a17!important; --g20-light:#ff7a5c!important; --g20-deep:#a80d04!important;
 }
 #g20[data-look="ECO"] {
-    --g20-primary:#32de78!important; --g20-light:#9affb4!important; --g20-deep:#08723c!important;
+    --g20-primary:#16dd74!important; --g20-light:#93ffbd!important; --g20-deep:#047a3b!important;
 }
 @font-face{
     font-family:Vector;
@@ -235,9 +235,9 @@
 }
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
-#g20[data-look="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
 #g20[data-look="VIOLETA"]{--wall-base:#33215c;--wall-blend:luminosity}   /* violeta-*.webp on D1, see tone-walls.py */
-#g20[data-look="SPORT"]{--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}   /* own artwork, the same file D1 shows */
+/* Dark graphite with faint triangles; the strong colour is in the bars and dials (owner 2026-12-26). D1 shows the same picture. */
+#g20:is([data-look="SPORT"],[data-look="ECO"]){--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -298,7 +298,6 @@
     --tint:#2ab873;--core:#d5ffb3
 }
 [data-look="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
-#g20[data-look="ECO"][data-look].efficient{--glass-hot:#3fcf8a;--glass-gold:#c4f8d2}
 .is-warning .glass-flare.right{opacity:0;visibility:hidden}
 .card-native .glass-flare.right,
 .cluster-disabled .glass-flare{display:none}
@@ -322,12 +321,12 @@
     --glass-gold:var(--custom-gold);--glass-foot:var(--custom-foot)
 }
 #g20[data-look="SPORT"][data-look]{
-    --glass-shadow:#1a0d11;--glass-mid:#561821;--glass-hot:#a52a33;
-    --glass-gold:#ec9a92;--glass-foot:#9c3a3e
+    --glass-shadow:#240504;--glass-mid:#94130c;--glass-hot:#dc2a1c;
+    --glass-gold:#ff9d85;--glass-foot:#ff9d85
 }
 #g20[data-look="ECO"][data-look]{
-    --glass-shadow:#0c2822;--glass-mid:#1f7459;--glass-hot:#45b183;
-    --glass-gold:#bdefd2;--glass-foot:#4fb088
+    --glass-shadow:#03231a;--glass-mid:#0a7043;--glass-hot:#17b964;
+    --glass-gold:#a9ffca;--glass-foot:#a9ffca
 }
 #g20[data-look="AZUL"][data-look]{
     --glass-shadow:#0c1a3a;--glass-mid:#1b56a8;--glass-hot:#3f9cf5;--glass-gold:#b9e6ff;--glass-foot:#3f9cf5
@@ -335,21 +334,11 @@
 #g20[data-look="VIOLETA"][data-look]{
     --glass-shadow:#21123e;--glass-mid:#5b3199;--glass-hot:#9a66ec;--glass-gold:#dcc4ff;--glass-foot:#9a66ec
 }
-/* High consumption shows in the light at the foot and in the figure. The glass stays green: any warm colour over this
- * green reads as brown (owner, 2026-12-26). */
-#g20[data-look="ECO"].high-draw{
-    --glass-shadow:#0c2822;--glass-mid:#1c5f4c;--glass-hot:#2f8a6b;
-    --glass-gold:#f5bc3c;--glass-foot:#f5bc3c
-}
-#g20[data-look="ECO"].extreme-draw{
-    --glass-shadow:#0c2822;--glass-mid:#1a4f42;--glass-hot:#2a7059;
-    --glass-gold:#ff705c;--glass-foot:#ff705c
-}
+/* The bars stay green whatever the consumption: the figure alone turns amber, then coral (owner, 2026-12-26). */
 #g20[data-look="ECO"].high-draw #drive-reading strong{color:#f8cd6a}
 #g20[data-look="ECO"].extreme-draw #drive-reading strong{color:#ff8d7b}
 /* Ocultar barras internas, in every colour and mode, with the dark panel that ends on their edge (owner 2026-12-23). */
 #g20[data-inner="Ocultas"] :is(.blade-stack,.glass-flare,.rail-light,.lateral-power-scale,.inner-bar){display:none}
-#g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:#bdefd2}
 #g20[data-look="ECO"] #blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
 #g20[data-look="ECO"] #blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
 #g20[data-look="ECO"] #blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
@@ -631,6 +620,7 @@
 
 /* Every choice shows a picture of itself (option-chips.webp, baked by bake-options.py from the theme): 100 x 40 px cells, one row
    per setting. g20-menu.js moves the picture to the right cell. */
+.g20-row.is-off{opacity:.35}
 [data-page="look"] .g20-row{background:none;gap:14px;padding:0 6px;transform:none}
 [data-page="look"] .g20-edge,[data-page="look"] b{display:none}
 [data-page="look"] .g20-row span{flex:1;text-align:left;color:#c3cfda;white-space:nowrap}
@@ -705,7 +695,7 @@
 .regen-setting[data-level="3"] path{fill:#47eeb0}
 .regen-setting[data-level="pedal"] path{fill:#60baff}
 #g20[data-look="SPORT"] .edge{stroke-width:2}
-#g20[data-look="SPORT"] .track{fill:#120d11}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) .track{fill:#0f1114}
 
 /* Anchor the selector to the right scale in either menu position. */
 #g20-menu:not([data-view="ac"]):not([data-view="graph"]) .g20-menu-head{display:none}
@@ -778,31 +768,16 @@
 #g20 .cursor{filter:drop-shadow(0 0 5px #fffc)}
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
-#g20[data-look="SPORT"]:not(.is-projecting) .g20-fade::after{
-    content:"";position:absolute;top:125px;right:0;width:227px;height:420px;
-    background:radial-gradient(ellipse closest-side,#6d101a30,transparent)
-}
-#g20[data-look="SPORT"]:not(.is-projecting) .g20-fade-right::after{left:0;right:auto}
 #g20[data-look="SPORT"] #vector-power{text-shadow:0 1px 4px #000,0 0 8px #000}
-#g20[data-look="SPORT"] .power .side-gauge{color:#f3b9b4}
-#g20[data-look="SPORT"] .power .level{fill:#f08a84}
-#g20[data-look="SPORT"] .side-gauge{color:#f0777a}
-#g20[data-look="SPORT"] .level{fill:#dd3a42}
-#g20[data-look="SPORT"] .meter{fill:#1f1519}
-#g20[data-look="SPORT"] #glass stop{stop-color:#141216}
-#g20[data-look="SPORT"] #glass stop:nth-child(even){stop-color:#38292f}
-#g20[data-look="SPORT"] #backing stop,#g20[data-look="SPORT"] #prism stop{stop-color:#1c161a}
-#g20[data-look="SPORT"] #backing stop:nth-child(3){stop-color:#0b090b}
-#g20[data-look="SPORT"] #lens stop:nth-child(2){stop-color:#f0dcdc}
-/* Eco: the dial's glass takes the green of the wallpaper instead of the blue of Normal. */
-#g20[data-look="ECO"] .side-gauge{color:#a6e6d2}
-#g20[data-look="ECO"] .level{fill:#63cdb4}
-#g20[data-look="ECO"] .power .level{fill:#42ebad}
-#g20[data-look="ECO"] .meter{fill:#122824}
-#g20[data-look="ECO"] #glass stop{stop-color:#0a1d1c}
-#g20[data-look="ECO"] #glass stop:nth-child(even){stop-color:#1f4a45}
-#g20[data-look="ECO"] #backing stop,#g20[data-look="ECO"] #prism stop{stop-color:#0f2c2b}
-#g20[data-look="ECO"] #backing stop:nth-child(3){stop-color:#071514}
+/* Silver levels and graphite glass: the colour is left to the bars and the dials' fill. */
+#g20:is([data-look="SPORT"],[data-look="ECO"]) .side-gauge{color:#c9d3de}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) .level{fill:#c9d3de}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) .meter{fill:#191c21}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) #glass stop{stop-color:#121519}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) #glass stop:nth-child(even){stop-color:#2b3037}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) #backing stop{stop-color:#171a1f}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) #prism stop{stop-color:#171a1f}
+#g20:is([data-look="SPORT"],[data-look="ECO"]) #backing stop:nth-child(3){stop-color:#090a0c}
 #g20[data-look="AZUL"] .power .side-gauge{color:#a9dbff}
 #g20[data-look="AZUL"] .power .level{fill:#5fc4ff}
 #g20[data-look="VIOLETA"] .side-gauge{color:#cdb2ff}
@@ -1069,9 +1044,9 @@
 #g20[data-wall="Prisma"]{--wall-image:url("../prisma.webp")}
 #g20[data-wall="Fluxo"]{--wall-image:url("../fluxo.webp")}
 #g20[data-wall="Matriz"]{--wall-image:url("../matriz.webp")}
-#g20[data-look="SPORT"][data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
-#g20[data-look="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
-#g20[data-look="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
+#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
+#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
+#g20:is([data-look="SPORT"],[data-look="ECO"])[data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
 #g20-menu[data-view="vehicle"] .g20-chip ~ b{font-size:18px;white-space:nowrap}
 /* Driving settings above, looks below: a hairline and a small name between them (owner 2026-12-21). */
 .g20-group{

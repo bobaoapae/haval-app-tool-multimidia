@@ -1,3 +1,13 @@
+# 2026-12-26 — VectorGT 1.0.164: Sport e Eco com barras fortes em fundo escuro; opções das barras dependem de "Ocultar"
+
+- Escolha do dono entre quatro propostas: vermelho e verde fortes só nas barras internas e no preenchimento dos mostradores; níveis de combustível e bateria prateados; vidro grafite. Vale também para a cor Vermelho Sport.
+- Papel de parede de Sport e Eco: quase preto com triângulos quase imperceptíveis, a mesma imagem no D1 e no D3 (`tone-walls.py --dark`); Prisma, Fluxo e Matriz no mesmo tom.
+- Eco: as barras ficam verdes em qualquer consumo; só o número muda (âmbar a partir de 20, coral a partir de 40 kWh/100 km).
+- "Ocultar barras internas" é a primeira opção de Aparência (Telas) e de Visual (menu do cluster). Ativada, desabilita Cor das barras, Cor Personalizada, Barras na tela Velocidade e Animação das barras; as escolhas ficam guardadas.
+- Contrato v1.0: novo elemento opcional `<disabledWhen>id=valor</disabledWhen>` no theme.xml (ver THEME_GUIDE.md). Apps antigos ignoram; temas antigos não mudam. Precisa de um APK novo para a janela de Telas desabilitar; o menu do cluster já funciona só com o tema.
+- Miniaturas e figuras das opções refeitas. A linha "Cores" da página local saiu.
+- Validação: build do tema, 46 cenários, navegador, testes unitários e APK debug. Não verificado: a janela de Telas na tela e nada no carro.
+
 # 2026-12-26 — VectorGT 1.0.163: brilho só nas barras
 
 - Pedido do dono: o brilho fica só no preenchimento das barras (velocidade e potência). Os números da escala, a velocidade grande e a potência voltam a ficar sem luz colorida.
