@@ -175,6 +175,18 @@
 - Animação da troca de card: números e linhas são pintados uma vez e só movidos; pintados a cada quadro, o carro caiu de 59 para 30 fps.
 - `check.py` (872 leituras, agora com papel de parede) e `check-ac-focus-themes.mjs` OK. No carro (tema com a imagem própria, sem mapa): 60 fps parado, ~50 fps na troca de card. O dono viu a troca de papel de parede: quase junta, aprovada (2026-12-22).
 
+## 2026-12-26 — VectorGT 1.0.162: marcha, facetas, fundo da Potência, cores Sport/Eco e brilho
+
+- Velocidade no centro: a marcha fica no fim do mostrador direito, como nas outras páginas (Normal e Lateral).
+- Potência: facetas em dez folhas (só opacidade); seis anéis acendem em sequência, 1,2 s por volta em repouso, e quatro trocam de lugar a cada 1,5 a 2,8 s, mesmo com a % parada. O centro continua vivo em 0 %.
+- Potência: segurar OK oculta/mostra o fundo do centro no D3 (o D1 mantém o papel de parede); vale também no gráfico e fica salvo em `vectorGTPowerBackground` (Visível/Oculto). Sem efeito sobre o mapa.
+- Sport: papel de parede vinho escuro (`tone-walls.py --sport`), vidro do mostrador grafite, vermelho só como destaque. Vale também para a cor Vermelho Sport.
+- Eco: barras sempre verdes e mostrador verde; consumo alto aparece na luz da base e no número (âmbar a partir de 20, coral a partir de 40 kWh/100 km).
+- Brilho parado no preenchimento, nos números e no dígito de velocidade/potência. Sem filtro novo nem animação.
+- Corrige a 1.0.161: a % mostrava "--" até chegar `energy_output_percentage`; agora usa V x I até lá.
+- Validação: build, 46 cenários, navegador (Normal, Sport, Eco, Lateral, mapa, avisos). Não testado no carro: fluidez com as dez folhas e o brilho, e o desenho original do carro atrás da Potência.
+- Pendente: as miniaturas do tema (thumb-*.webp, thumbnail.png) ainda mostram o visual antigo.
+
 ## 2026-12-23 — VectorGT 1.0.161: potência mais viva, espaço para o aviso, Trip maior
 
 - Causa da potência a 1 Hz: o carro envia `cur_charge_current` uma vez por segundo (medido: 1,05 s, carro parado) e o tema calculava tudo por V x I. O Impulse não segura nada. Agora %, ponteiro e facetas seguem `energy_output_percentage` (escala do próprio carro, já usada no HUD); o kW parte de cada valor medido e acompanha essa % até o próximo, em passos de 100 ms, sem nada rodando em repouso. Médias, extremos e histórico usam só valores medidos.

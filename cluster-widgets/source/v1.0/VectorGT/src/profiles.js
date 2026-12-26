@@ -28,7 +28,7 @@
     var PALETTES = [
         { name: "Adaptativo", look: "", primary: "#298cff", light: "#7deaff", deep: "#123788" },
         { name: "Azul Polar", look: "AZUL", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
-        { name: "Vermelho Sport", look: "SPORT", primary: "#ef2410", light: "#ff4821", deep: "#800e03" },
+        { name: "Vermelho Sport", look: "SPORT", primary: "#e3303a", light: "#ff6b66", deep: "#7d1420" },
         { name: "Violeta", look: "VIOLETA", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
     ];
 

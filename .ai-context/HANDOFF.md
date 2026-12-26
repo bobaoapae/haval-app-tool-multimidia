@@ -1,7 +1,14 @@
-# 2026-12-28 — temas novos voltam à versão 1.0.0 para publicação
+# 2026-12-26 — VectorGT 1.0.162: marcha, facetas, fundo da Potência, cores Sport/Eco e brilho
 
-- VectorGT (era 1.0.161), G20 (era 1.0.1) e RR ficam em 1.0.0, a pedido do dono, antes de entrar na PR para o `preview`. As notas abaixo usam a numeração antiga.
-- Quem instalou uma versão de teste não recebe atualização (1.0.0 é menor): precisa excluir o tema e baixar de novo.
+- Velocidade no centro: a marcha fica no fim do mostrador direito, como nas outras páginas (Normal e Lateral).
+- Potência: facetas em dez folhas (só opacidade); seis anéis acendem em sequência, 1,2 s por volta em repouso, e quatro trocam de lugar a cada 1,5 a 2,8 s, mesmo com a % parada. O centro continua vivo em 0 %.
+- Potência: segurar OK oculta/mostra o fundo do centro no D3 (o D1 mantém o papel de parede); vale também no gráfico e fica salvo em `vectorGTPowerBackground` (Visível/Oculto). Sem efeito sobre o mapa.
+- Sport: papel de parede vinho escuro (`tone-walls.py --sport`), vidro do mostrador grafite, vermelho só como destaque. Vale também para a cor Vermelho Sport.
+- Eco: barras sempre verdes e mostrador verde; consumo alto aparece na luz da base e no número (âmbar a partir de 20, coral a partir de 40 kWh/100 km).
+- Brilho parado no preenchimento, nos números e no dígito de velocidade/potência. Sem filtro novo nem animação.
+- Corrige a 1.0.161: a % mostrava "--" até chegar `energy_output_percentage`; agora usa V x I até lá.
+- Validação: build, 46 cenários, navegador (Normal, Sport, Eco, Lateral, mapa, avisos). Não testado no carro: fluidez com as dez folhas e o brilho, e o desenho original do carro atrás da Potência.
+- Pendente: as miniaturas do tema (thumb-*.webp, thumbnail.png) ainda mostram o visual antigo.
 
 # 2026-12-23 — VectorGT 1.0.161: potência mais viva, espaço para o aviso, Trip maior
 

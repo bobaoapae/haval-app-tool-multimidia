@@ -146,9 +146,11 @@
     }
 
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
-    function halo(id) {
-        return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="32" opacity=".09"/>'
-            + '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="14" opacity=".21"/>';
+    function halo(id, small) {
+        // Wide to narrow: the light falls off softly without a filter (owner, 2026-12-26: more glow, easier to read).
+        return (small ? [[32, .09], [14, .21]] : [[60, .07], [38, .1], [22, .16], [10, .3]]).map(function (ring) {
+            return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="' + ring[0] + '" opacity="' + ring[1] + '"/>';
+        }).join('');
     }
 
     function sideGauge(right) {
@@ -157,7 +159,7 @@
             ? '<path d="M7 2H21V6H25V32H3V6H7Z"/><path fill="currentColor" stroke="none" d="M16 8L7 21H13L11 30 21 16H15Z"/>'
             : '<path d="M1 31H22M4 31V4H19V31M4 16H19M19 19H22Q25 19 25 22V26Q25 30 28 30T31 26V12L25 5M27 8V14H31"/>';
         var html = '<g class="side-gauge"><path class="meter" d="' + levelBand(100) + '"/>'
-            + halo(id) + '<path class="level" id="' + id + '"/>'
+            + halo(id, true) + '<path class="level" id="' + id + '"/>'
             + '<path class="detail" fill="url(#level-lens)" d="' + levelBand(100) + '"/>'
             + '<path fill="none" stroke="url(#metal)" stroke-width="3" d="M72 519 H21 Q7.6 519 '
             + point(levelTop-.02,-121) + trace(levelTop-.02,levelBend,-121) + ' Q88 694 108 694H195"/>'
@@ -240,6 +242,9 @@
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'
+            + '<g class="detail number-light">' + [88, 98, 109, 121, 134, 148].map(function (width) {
+                return '<path d="' + ribbon(start,.985,75,width) + '"/>';
+            }).join('') + '</g>'
             + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
             + '<path class="detail" fill="none" stroke="#e4f9ff" stroke-width="1.2" stroke-opacity=".36" d="' + rail(start,.98,18) + '"/>'
             + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(start,.993,75) + '"/>'
@@ -543,7 +548,7 @@
                     ecoStep = step;
                     var blade = root.querySelector("#blade");
                     if (step < 0) blade.style.removeProperty("--eco-strength");
-                    else blade.style.setProperty("--eco-strength", (.25 + step * .045).toFixed(3));
+                    else blade.style.setProperty("--eco-strength", (.55 + step * .025).toFixed(3));
                 }
                 if (high !== highDraw) {
                     highDraw = high;

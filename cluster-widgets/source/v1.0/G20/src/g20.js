@@ -145,7 +145,7 @@
     // it arrives. VectorGT has its own dial and shows kW only.
     function powerPercent() {
         if (state.share !== null) return Math.max(-100, Math.min(100, state.share));
-        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null;
+        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : window.G20Gauges.percent(power());
     }
 
     // What the right needle shows: the share above, carried back onto the dial's kW ends.

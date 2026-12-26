@@ -2,7 +2,7 @@
    data-drive stays for what the mode changes in the readings. */
 /* Keep G20's projection fades, OEM masks, host card and warning cutouts. */
 #g20[data-look="SPORT"] {
-    --g20-primary:#fa2409!important; --g20-light:#ff4821!important; --g20-deep:#9c0e00!important;
+    --g20-primary:#e3303a!important; --g20-light:#ff6b66!important; --g20-deep:#7d1420!important;
 }
 #g20[data-look="ECO"] {
     --g20-primary:#32de78!important; --g20-light:#9affb4!important; --g20-deep:#08723c!important;
@@ -261,7 +261,7 @@
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
 #g20.is-projecting .flare-glow{transition:none}   /* unseen over the map: follow the load without animating */
-.live{fill-opacity:.72}
+.live{fill-opacity:.95}
 /* Separate the extra power reading from the projected menu footer. */
 .is-projecting:not(.card-native) #vector-power{
     right:390px;top:80px;width:180px;font-size:27px;line-height:32px;white-space:nowrap
@@ -298,7 +298,7 @@
     --tint:#2ab873;--core:#d5ffb3
 }
 [data-look="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
-#g20[data-look="ECO"][data-look].efficient{--glass-hot:#30eb62;--glass-gold:#a0ff83}
+#g20[data-look="ECO"][data-look].efficient{--glass-hot:#3fcf8a;--glass-gold:#c4f8d2}
 .is-warning .glass-flare.right{opacity:0;visibility:hidden}
 .card-native .glass-flare.right,
 .cluster-disabled .glass-flare{display:none}
@@ -322,12 +322,12 @@
     --glass-gold:var(--custom-gold);--glass-foot:var(--custom-foot)
 }
 #g20[data-look="SPORT"][data-look]{
-    --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
-    --glass-gold:#f0a27c;--glass-foot:#c86a50
+    --glass-shadow:#1a0d11;--glass-mid:#561821;--glass-hot:#a52a33;
+    --glass-gold:#ec9a92;--glass-foot:#9c3a3e
 }
 #g20[data-look="ECO"][data-look]{
-    --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
-    --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
+    --glass-shadow:#0c2822;--glass-mid:#1f7459;--glass-hot:#45b183;
+    --glass-gold:#bdefd2;--glass-foot:#4fb088
 }
 #g20[data-look="AZUL"][data-look]{
     --glass-shadow:#0c1a3a;--glass-mid:#1b56a8;--glass-hot:#3f9cf5;--glass-gold:#b9e6ff;--glass-foot:#3f9cf5
@@ -335,17 +335,21 @@
 #g20[data-look="VIOLETA"][data-look]{
     --glass-shadow:#21123e;--glass-mid:#5b3199;--glass-hot:#9a66ec;--glass-gold:#dcc4ff;--glass-foot:#9a66ec
 }
+/* High consumption shows in the light at the foot and in the figure. The glass stays green: any warm colour over this
+ * green reads as brown (owner, 2026-12-26). */
 #g20[data-look="ECO"].high-draw{
-    --glass-shadow:#645008;--glass-mid:#c09d00;--glass-hot:#ffe123;
-    --glass-gold:#fffbb0;--glass-foot:#ffe350
+    --glass-shadow:#0c2822;--glass-mid:#1c5f4c;--glass-hot:#2f8a6b;
+    --glass-gold:#f5bc3c;--glass-foot:#f5bc3c
 }
 #g20[data-look="ECO"].extreme-draw{
-    --glass-shadow:#670e05;--glass-mid:#a8200a;--glass-hot:#ff3918;
-    --glass-gold:#ff9870;--glass-foot:#ff563b
+    --glass-shadow:#0c2822;--glass-mid:#1a4f42;--glass-hot:#2a7059;
+    --glass-gold:#ff705c;--glass-foot:#ff705c
 }
+#g20[data-look="ECO"].high-draw #drive-reading strong{color:#f8cd6a}
+#g20[data-look="ECO"].extreme-draw #drive-reading strong{color:#ff8d7b}
 /* Ocultar barras internas, in every colour and mode, with the dark panel that ends on their edge (owner 2026-12-23). */
 #g20[data-inner="Ocultas"] :is(.blade-stack,.glass-flare,.rail-light,.lateral-power-scale,.inner-bar){display:none}
-#g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
+#g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:#bdefd2}
 #g20[data-look="ECO"] #blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
 #g20[data-look="ECO"] #blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
 #g20[data-look="ECO"] #blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
@@ -354,9 +358,9 @@
 }
 [data-look="SPORT"] .tick{stroke-width:4}
 .tick.zero-mark{stroke:#fff;stroke-width:8}
-[data-look="ECO"] .velocity .live{fill-opacity:.62}
+[data-look="ECO"] .velocity .live{fill-opacity:.88}
 #g20[data-look] #g20-mode{color:#dbe4ec}
-#g20[data-look="SPORT"] #g20-mode{color:#ff5d5d}
+#g20[data-look="SPORT"] #g20-mode{color:#ff7a76}
 #g20[data-look="ECO"] #g20-mode{color:#7df69e}
 [data-look="ECO"] .glass-flare.returning{--halo-tint:#00e9aa;--halo-core:#d2ffed}
 
@@ -660,13 +664,18 @@
     font:24px/32px Vector,sans-serif;color:white;text-shadow:0 1px 4px black
 }
 /* With the number out of the centre, display 1 alone paints the wallpaper and the car's own drawing shows. */
-#g20:is(.speed-clear,.speed-left) .vector-wall{visibility:hidden}
+#g20:is(.speed-clear,.speed-left,.power-clear) .vector-wall{visibility:hidden}
+/* Clear of the car's own icons, which show with the background hidden. */
+#g20.power-clear:not(.is-projecting) #g20-menu section[data-page="power"]{margin-top:26px}
+/* The hint between the readings and the car, not on it. */
+#g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="power"] footer{bottom:116px}
+#g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="graph"] footer{visibility:hidden}
 .speed-clear #speed-hint{top:calc(385px + var(--route-gap,0px))}
 .speed-clear.has-route{--route-gap:14px}
 .speed-clear.has-lanes{--route-gap:48px}
 #g20.speed-clear:not(.lateral) .g20-speed{transform:translate(385px,calc(-52px + var(--route-gap,0px)));flex-direction:column;align-items:center;height:150px}
 #g20.speed-clear:not(.lateral) .g20-speed strong{font-size:126px;line-height:122px;height:122px}
-#g20.speed-clear:not(.lateral) #g20-gear{left:885px;top:calc(271px + var(--route-gap,0px));transform:scale(.31)}
+/* The gear stays at the end of the right dial, as on the other pages: under the speed it read as part of it (owner, 2026-12-26). */
 /* Direção only clears our own centre layers. Card 0 and warnings own the right lens. */
 .oem-view #g20-menu::before,.oem-view #g20-menu footer{display:none}
 
@@ -696,7 +705,7 @@
 .regen-setting[data-level="3"] path{fill:#47eeb0}
 .regen-setting[data-level="pedal"] path{fill:#60baff}
 #g20[data-look="SPORT"] .edge{stroke-width:2}
-#g20[data-look="SPORT"] .track{fill:#260805}
+#g20[data-look="SPORT"] .track{fill:#120d11}
 
 /* Anchor the selector to the right scale in either menu position. */
 #g20-menu:not([data-view="ac"]):not([data-view="graph"]) .g20-menu-head{display:none}
@@ -764,25 +773,39 @@
 .wing .outer-light{stroke:var(--g20-primary);stroke-linejoin:round}
 .side-gauge .outer-light{stroke:currentColor;stroke-linejoin:round}
 .power.recovering .wing .outer-light{stroke:#42ebad}
+/* A still light from the scale onto its numbers, and one behind the large speed. */
+.number-light path{fill:var(--g20-primary);fill-opacity:.055}
+#g20 .number{fill:#fff}
+#g20 .g20-speed strong{text-shadow:0 0 5px #000,0 0 32px var(--g20-primary)}
+#g20 .g20-metric-kw strong{text-shadow:0 0 5px #000,0 0 24px var(--g20-primary)}
 #g20 .cursor{filter:drop-shadow(0 0 5px #fffc)}
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
 #g20[data-look="SPORT"]:not(.is-projecting) .g20-fade::after{
     content:"";position:absolute;top:125px;right:0;width:227px;height:420px;
-    background:radial-gradient(ellipse closest-side,#a80f0045,transparent)
+    background:radial-gradient(ellipse closest-side,#6d101a30,transparent)
 }
 #g20[data-look="SPORT"]:not(.is-projecting) .g20-fade-right::after{left:0;right:auto}
 #g20[data-look="SPORT"] #vector-power{text-shadow:0 1px 4px #000,0 0 8px #000}
-#g20[data-look="SPORT"] .power .side-gauge{color:#ffa488}
-#g20[data-look="SPORT"] .power .level{fill:#ff7451}
-#g20[data-look="SPORT"] .side-gauge{color:#ff6136}
-#g20[data-look="SPORT"] .level{fill:#ff3b14}
-#g20[data-look="SPORT"] .meter{fill:#32100a}
-#g20[data-look="SPORT"] #glass stop{stop-color:#340905}
-#g20[data-look="SPORT"] #glass stop:nth-child(even){stop-color:#69190e}
-#g20[data-look="SPORT"] #backing stop,#g20[data-look="SPORT"] #prism stop{stop-color:#361009}
-#g20[data-look="SPORT"] #backing stop:nth-child(3){stop-color:#150503}
-#g20[data-look="SPORT"] #lens stop:nth-child(2){stop-color:#ffb18d}
+#g20[data-look="SPORT"] .power .side-gauge{color:#f3b9b4}
+#g20[data-look="SPORT"] .power .level{fill:#f08a84}
+#g20[data-look="SPORT"] .side-gauge{color:#f0777a}
+#g20[data-look="SPORT"] .level{fill:#dd3a42}
+#g20[data-look="SPORT"] .meter{fill:#1f1519}
+#g20[data-look="SPORT"] #glass stop{stop-color:#141216}
+#g20[data-look="SPORT"] #glass stop:nth-child(even){stop-color:#38292f}
+#g20[data-look="SPORT"] #backing stop,#g20[data-look="SPORT"] #prism stop{stop-color:#1c161a}
+#g20[data-look="SPORT"] #backing stop:nth-child(3){stop-color:#0b090b}
+#g20[data-look="SPORT"] #lens stop:nth-child(2){stop-color:#f0dcdc}
+/* Eco: the dial's glass takes the green of the wallpaper instead of the blue of Normal. */
+#g20[data-look="ECO"] .side-gauge{color:#a6e6d2}
+#g20[data-look="ECO"] .level{fill:#63cdb4}
+#g20[data-look="ECO"] .power .level{fill:#42ebad}
+#g20[data-look="ECO"] .meter{fill:#122824}
+#g20[data-look="ECO"] #glass stop{stop-color:#0a1d1c}
+#g20[data-look="ECO"] #glass stop:nth-child(even){stop-color:#1f4a45}
+#g20[data-look="ECO"] #backing stop,#g20[data-look="ECO"] #prism stop{stop-color:#0f2c2b}
+#g20[data-look="ECO"] #backing stop:nth-child(3){stop-color:#071514}
 #g20[data-look="AZUL"] .power .side-gauge{color:#a9dbff}
 #g20[data-look="AZUL"] .power .level{fill:#5fc4ff}
 #g20[data-look="VIOLETA"] .side-gauge{color:#cdb2ff}
@@ -894,7 +917,6 @@
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px
 }
 #g20.speed-view #g20-gear,#g20.lateral #g20-gear{transform:translate(-11px,-155px) scale(.36,.41)}
-#g20.speed-view:not(.lateral):not(.speed-left):not(.speed-clear) #g20-gear{left:885px;top:420px;transform:scale(.35)}
 #g20.speed-view #drive-reading,#g20.lateral #drive-reading{display:none}
 #g20 .g20-odometer,#g20 .g20-odometer em,
 #g20.no-odometer #g20-clock{color:#211506;text-shadow:none}
@@ -1226,18 +1248,21 @@
 .power-facets g.is-lit{opacity:1}
 .is-regen .power-facets path{fill:var(--g20-regen)}
 .power-facets svg{opacity:.85}
-@keyframes facet-wave{0%,100%{opacity:.36}50%{opacity:1}}
+/* A light runs outwards over the still facets, one ring of them after the other. */
+@keyframes facet-wave{0%,100%{opacity:.2}30%{opacity:1}}
 /* Out of sight at both ends, where g20-menu.js moves the facets of that sheet. */
 @keyframes facet-drift{0%,10%,90%,100%{opacity:0}36%,64%{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
-    #g20:not(.is-warning) .power-facets svg{animation:facet-wave 2.4s ease-in-out infinite}
-    #g20 .power-facets svg:nth-child(2){animation-delay:-1.6s}
-    #g20 .power-facets svg:nth-child(3){animation-delay:-.8s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(n+4){animation:facet-drift 2.3s ease-in-out -.6s infinite}
-    #g20:not(.is-warning) .power-facets svg:nth-child(5){animation-duration:2.7s;animation-delay:-1.5s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation-duration:3.1s;animation-delay:-2.6s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(7){animation-duration:3.6s;animation-delay:-.9s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:4.2s;animation-delay:-3.1s}
+    #g20:not(.is-warning) .power-facets svg{animation:facet-wave 1.2s linear infinite}
+    #g20 .power-facets svg:nth-child(2){animation-delay:-1.0s}
+    #g20 .power-facets svg:nth-child(3){animation-delay:-0.8s}
+    #g20 .power-facets svg:nth-child(4){animation-delay:-0.6s}
+    #g20 .power-facets svg:nth-child(5){animation-delay:-0.4s}
+    #g20 .power-facets svg:nth-child(6){animation-delay:-0.2s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(n+7){animation:facet-drift 1.5s ease-in-out -.4s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:1.9s;animation-delay:-1.1s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(9){animation-duration:2.3s;animation-delay:-2s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(10){animation-duration:2.8s;animation-delay:-0.7s}
     #g20 .is-regen .power-facets svg{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
@@ -1332,12 +1357,6 @@
 }
 #g20.lateral.speed-clear:not(.is-warning) .g20-speed strong{
     font-size:126px;line-height:122px;height:122px
-}
-#g20.lateral.speed-view:not(.is-warning):not(.speed-left):not(.speed-clear) #g20-gear{
-    left:885px;top:420px;transform:scale(.35)
-}
-#g20.lateral.speed-clear:not(.is-warning) #g20-gear{
-    left:885px;top:calc(271px + var(--route-gap,0px));transform:scale(.31)
 }
 
 /* Keep the original paired glass blades and reveal their calibration with them. */

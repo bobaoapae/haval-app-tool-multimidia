@@ -71,13 +71,14 @@
         var previews = !colors.wallpapers && typeof colors.preview === "function";
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
-        var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
+        var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A", clearPower = false;
         // VectorGT opens on the page the driver left (src/picker.js there).
         var memory = window.VectorMemory;
         if (memory) {
             var pageIds = pages.map(function (page) { return page.id; });
             pageIndex = pageIds.indexOf(memory.read("vectorGTPage", pageIds));
             trip = memory.read("vectorGTTrip", ["A", "B"]);
+            clearPower = memory.read("vectorGTPowerBackground", ["Visível", "Oculto"]) === "Oculto";
         }
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
         var picker = speedView && window.VectorPicker(root);
@@ -104,11 +105,11 @@
         });
 
         // The band below the power reading: small facets that light up from the centre as the power grows. Only lit
-        // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). They are shared among eight sheets.
-        // Three stay where they are and dim in turn, which passes the light outwards. The other five fade away one at a
+        // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). They are shared among ten sheets.
+        // Six stay where they are and light up in turn, so a light keeps running outwards. The other four fade away one at a
         // time and come back with facets in other places, picked at random among the empty ones. A sheet is redrawn only
         // while it is out of sight; otherwise just the opacity of the sheets moves.
-        var FACET_LEVELS = 28, FACET_WAVES = 3, FACET_SHEETS = 8, FACET_TONES = [.5, .74, 1];
+        var FACET_LEVELS = 28, FACET_WAVES = 6, FACET_SHEETS = 10, FACET_TONES = [.5, .74, 1];
         var facetSpots = [], facetSheets = [];
         function facetPaths(spots) {
             var levels = [];
@@ -145,7 +146,7 @@
                 facetSpots.push(spot);
                 if (chance() > .36 * spot.dense) continue;
                 spot.taken = true;
-                facetSheets[Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % FACET_WAVES].push(spot);
+                facetSheets[Math.floor(Math.abs(i) / 3.5 + off * .4 + chance() * .8) % FACET_WAVES].push(spot);
             }
             for (sheet = FACET_WAVES; sheet < FACET_SHEETS; sheet++) scatter(sheet, chance);
             return '<div class="power-facets" aria-hidden="true">' + facetSheets.map(function (spots) {
@@ -478,7 +479,7 @@
             while (facetLevel > level) set(--facetLevel, false);
         }
 
-        // The light passes faster with more power: 2.4 s a turn at rest, 1.1 s at full. Changing the rate keeps each
+        // The light passes faster with more power: 1.2 s a turn at rest, .55 s at full. Changing the rate keeps each
         // sheet where it is; a new duration would make it jump. The page's animations start over each time it is shown.
         // They are kept from that start, because asking for them again would force a style pass on every change.
         var facetPace = 1, facetWaves = [], facetBand = signedGraph ? mount.querySelector(".power-facets") : null;
@@ -510,7 +511,7 @@
             if (current === "ac") {
                 return signedGraph ? "" : "Segure OK: Auto · ↩: Recircular";
             }
-            if (current === "power") return "OK: gráfico";
+            if (current === "power") return "OK: gráfico" + (signedGraph && !root.classList.contains("is-projecting") ? " · segure: fundo" : "");
             if (current === "graph") return "↑↓: " + (graph === "power" ? (signedGraph ? "consumo" : "velocidade") : "potência") + " · ↩";
             if (current === "trip") return "OK: " + (trip === "A" ? tripTitle("B") : tripTitle("A") + " · segure: zerar");
             if (current === "navigation" && navigation) return navigation.hint();
@@ -532,6 +533,7 @@
             if (navigation) navigation.focus(card === 1 && current === "navigation", options.warning());
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
+            if (signedGraph) root.classList.toggle("power-clear", clearPower && (current === "power" || current === "graph"));
             // Writing the same value again still makes the browser recompute the element's styles.
             if (mount.getAttribute("data-view") !== current) mount.setAttribute("data-view", current);
             sections.forEach(function (section) {
@@ -555,7 +557,8 @@
                 if (signedGraph) {
                     // The same share as the dial. The curve keeps town driving visible.
                     var load = Math.min(1, Math.abs(options.powerPercent() || 0) / 100);
-                    lightFacets(Math.ceil(Math.pow(load < .005 ? 0 : load, .7) * FACET_LEVELS));
+                    // The middle stays alive at 0 % too, as long as the car reports its power.
+                    lightFacets(power === null ? 0 : Math.max(5, Math.ceil(Math.pow(load, .7) * FACET_LEVELS)));
                     paceFacets(1 + Math.round(load * 10) * .12);
                 }
             }
@@ -704,6 +707,8 @@
             if (page === "power") {
                 if (step) graph = graph === "power" ? secondaryGraph : "power";
                 else if (key === "ENTER") { open = !open; graph = "power"; }
+                // Without our background in the centre the car's own drawing shows; display 1 keeps the wallpaper.
+                else if (key === "ENTER_LONG" && signedGraph && !root.classList.contains("is-projecting")) clearPower = !clearPower;
             } else if (page === "trip") {
                 if (key === "ENTER") trip = trip === "A" ? "B" : "A";
                 else if (key === "ENTER_LONG" && trip === "B") send([], { tripBDistance: 0 }, "RESET_DRIVE_INFO");
@@ -806,6 +811,7 @@
                 if (memory && card === 1) {
                     if (pageIndex !== before) memory.write("vectorGTPage", pages[pageIndex].id);
                     memory.write("vectorGTTrip", trip);
+                    memory.write("vectorGTPowerBackground", clearPower ? "Oculto" : "Visível");
                 }
                 if (pageIndex !== before) showPager(key === "UP" ? -1 : key === "DOWN" ? 1 : 0); else hidePager();
                 schedule();
