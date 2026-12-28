@@ -262,7 +262,6 @@
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
 #g20.is-projecting .flare-glow{transition:none}   /* unseen over the map: follow the load without animating */
-.live{fill-opacity:.95}
 /* Separate the extra power reading from the projected menu footer. */
 .is-projecting:not(.card-native) #vector-power{
     right:390px;top:80px;width:180px;font-size:27px;line-height:32px;white-space:nowrap
@@ -348,7 +347,6 @@
 }
 [data-look="SPORT"] .tick{stroke-width:4}
 .tick.zero-mark{stroke:#fff;stroke-width:8}
-[data-look="ECO"] .velocity .live{fill-opacity:.88}
 #g20[data-look] #g20-mode{color:#dbe4ec}
 #g20[data-look="SPORT"] #g20-mode{color:#ff7a76}
 #g20[data-look="ECO"] #g20-mode{color:#7df69e}
@@ -1292,7 +1290,7 @@
 #g20.is-projecting #g20-menu section.nav-editing{
     left:14px;top:64px;width:270px
 }
-#g20.is-projecting #g20-menu section.nav-editing{top:160px}
+#g20.is-projecting #g20-menu section.nav-editing{top:160px;left:-20px;width:304px;white-space:nowrap}
 #g20.is-projecting [data-page="vehicle"] .g20-row b,
 #g20.is-projecting .nav-options>div>b{
     transform:translateX(calc(var(--settings-offset,0px) - 36px))

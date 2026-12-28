@@ -148,7 +148,7 @@
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
     function halo(id, small) {
         // Wide to narrow: the light falls off softly without a filter. It stops short of the scale's numbers (owner, 2026-12-26).
-        return (small ? [[34, .06], [28, .07], [22, .09], [16, .13], [11, .18], [6, .28], [2, .4]] : [[34, .08], [26, .1], [18, .15], [10, .26], [4, .4]]).map(function (ring) {
+        return (small ? [[34, .06], [28, .07], [22, .09], [16, .13], [11, .18], [6, .28], [2, .4]] : [[42, .08], [34, .12], [26, .16], [19, .22], [12, .34], [5, .6]]).map(function (ring) {
             return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="' + ring[0] + '" opacity="' + ring[1] + '"/>';
         }).join('');
     }
@@ -237,8 +237,9 @@
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
             + (right ? '<path class="recovery-zone" fill="url(#recovery-hatch)" d="' + ribbon(start, powerZero, 5, 74) + '"/>' : '')
-            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            // The dark glass lies under the fill, which stays solid down to its foot (owner, 2026-12-28).
             + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
+            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'

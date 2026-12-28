@@ -1,3 +1,9 @@
+# 2026-12-28 — VectorGT 1.0.3: mostradores mais vivos, opções do mapa entre colchetes
+
+- Velocidade e potência: o vidro escuro passou para baixo do preenchimento, que fica sólido até o pé; brilho mais forte em volta. Sem filtro nem animação nova.
+- Configuração da navegação: os valores que o OK muda aparecem entre colchetes na cor de destaque; ao lado do mapa a lista ficou um pouco mais larga.
+- Validação: build, 46 cenários e navegador (Normal, Sport, Eco, mapa).
+
 # 2026-12-28 — VectorGT 1.0.2: marcha com a velocidade à esquerda, unidades no gráfico, letras maiores
 
 - Velocidade à esquerda: o lado direito mostra o mesmo da Potência (marcha; % em Sport; consumo em Eco), só no layout Normal.
