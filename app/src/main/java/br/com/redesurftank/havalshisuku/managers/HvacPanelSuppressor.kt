@@ -74,6 +74,9 @@ object HvacPanelSuppressor {
 
     private fun oemWindowOpen(): Boolean = SystemClock.elapsedRealtime() < oemWindowUntilMs
 
+    /** The car's A/C app has shown a window during the current OEM window. */
+    private var oemSeenInFront = false
+
     /** Holders of the lease, by tag ("viewer", [USER_HOLDER]). Held while this is not empty. */
     private val holders = mutableSetOf<String>()
 
@@ -222,6 +225,7 @@ object HvacPanelSuppressor {
     @Synchronized
     fun openOemWindow(durationMs: Long) {
         oemWindowUntilMs = SystemClock.elapsedRealtime() + durationMs
+        oemSeenInFront = false
         Log.w(TAG, "OEM window open for ${durationMs / 1000}s (holders=$holders)")
         apply("oem_window")
         worker.schedule({
@@ -231,6 +235,31 @@ object HvacPanelSuppressor {
                     .onFailure { Log.e(TAG, "Could not close the OEM window", it) }
             }
         }, durationMs + 250L, TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * A window of [packageName] came up. Ends the OEM window once the driver has left the car's A/C
+     * app, so our own A/C popup answers the bar's A/C button again instead of waiting out the
+     * minute. Cheap when no window is open; the `pm` work runs off the caller's (main) thread.
+     */
+    fun onTopPackageChanged(packageName: String) {
+        synchronized(this) {
+            if (!oemWindowOpen()) return
+            if (packageName == HVAC_PACKAGE) {
+                oemSeenInFront = true
+                return
+            }
+            if (!HvacSuppressionPolicy.leftOemApp(oemSeenInFront, packageName, HVAC_PACKAGE)) return
+            oemWindowUntilMs = 0L
+            oemSeenInFront = false
+            Log.w(TAG, "OEM window closed: the driver moved to $packageName")
+        }
+        worker.execute {
+            synchronized(this) {
+                runCatching { apply("oem_window_left") }
+                    .onFailure { Log.e(TAG, "Could not close the OEM window", it) }
+            }
+        }
     }
 
     /** Takes the lease for [holder]. Idempotent per holder. */

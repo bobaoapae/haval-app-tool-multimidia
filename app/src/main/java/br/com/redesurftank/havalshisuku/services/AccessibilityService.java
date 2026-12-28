@@ -64,6 +64,7 @@ public class AccessibilityService extends android.accessibilityservice.Accessibi
             CharSequence pkg = event.getPackageName();
             if (pkg != null) {
                 DisplayAppLauncher.INSTANCE.onAppWindowChanged(pkg.toString());
+                HvacPanelSuppressor.INSTANCE.onTopPackageChanged(pkg.toString());
             }
         }
     }

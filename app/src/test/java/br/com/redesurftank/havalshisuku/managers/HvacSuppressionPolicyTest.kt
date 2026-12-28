@@ -145,6 +145,23 @@ class HvacSuppressionPolicyTest {
     }
 
     @Test
+    fun theWindowClosesWhenTheDriverLeavesTheCarsApp() {
+        val oem = "com.beantechs.hvac"
+        assertTrue(HvacSuppressionPolicy.leftOemApp(true, "com.beantechs.mediacenter", oem))
+        assertTrue(HvacSuppressionPolicy.leftOemApp(true, "com.havalh6.viewer", oem))
+    }
+
+    /** The viewer launching the A/C app, and the bars around it, must not close the window early. */
+    @Test
+    fun theWindowStaysOpenUntilTheCarsAppHasShown() {
+        val oem = "com.beantechs.hvac"
+        assertFalse(HvacSuppressionPolicy.leftOemApp(false, "com.havalh6.viewer", oem))
+        assertFalse(HvacSuppressionPolicy.leftOemApp(true, oem, oem))
+        assertFalse(HvacSuppressionPolicy.leftOemApp(true, "com.android.systemui", oem))
+        assertFalse(HvacSuppressionPolicy.leftOemApp(true, "br.com.redesurftank.havalshisuku", oem))
+    }
+
+    @Test
     fun aWindowWithNoHoldersChangesNothing() {
         assertFalse(HvacSuppressionPolicy.heldOff(emptySet(), false, oemWindowOpen = true))
         assertTrue(HvacSuppressionPolicy.OEM_WINDOW_MS in 30_000L..120_000L)

@@ -47,6 +47,20 @@ object HvacSuppressionPolicy {
      */
     const val OEM_WINDOW_MS = 60_000L
 
+    /**
+     * Windows that never mean "the driver left the car's A/C app": the car's bars, which the A/C app
+     * is always shown with, and Impulse's own bar.
+     */
+    val NEUTRAL_WINDOW_PACKAGES = setOf("com.android.systemui", "br.com.redesurftank.havalshisuku")
+
+    /**
+     * Whether an OEM window should close now: the car's A/C app has been in front during it
+     * ([oemSeenInFront]) and a window of some other app has come up since. Until the A/C app shows,
+     * other windows are just the viewer launching it.
+     */
+    fun leftOemApp(oemSeenInFront: Boolean, packageName: String, oemPackage: String): Boolean =
+        oemSeenInFront && packageName != oemPackage && packageName !in NEUTRAL_WINDOW_PACKAGES
+
     /** How long the user's option waits for something that can show A/C controls. */
     const val REPLACEMENT_WAIT_MS = 60_000L
 
