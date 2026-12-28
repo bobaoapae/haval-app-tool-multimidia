@@ -147,8 +147,12 @@ try {
     assert.ok((await calls()).every(call => call[1] !== K.temp || Number(call[2]) >= 16));
     await send({ [K.auto]: 0, [K.recycle]: 0 }); await clearCalls(); await key('ENTER_LONG');
     assert.deepEqual(await calls(), [['action', 'CANCEL_MAX_AC'], ['write', K.auto, '1']]);
+    const recycleLabel = () => page.evaluate(() => { const e = document.getElementById('apex-menu-ac-recycle'); return [e.textContent, e.classList.contains('is-on')]; });
+    assert.deepEqual(await recycleLabel(), ['RECIRC.', true], '0 is recirculating');
     await clearCalls(); await key('BACK_LONG');
     assert.deepEqual(await calls(), [['write', K.recycle, '1']]);
+    await send({ [K.recycle]: 1 });
+    assert.deepEqual(await recycleLabel(), ['EXTERNO', false], '1 is outside air');
     await send({ [K.temp]: 23.5, [K.fan]: 4 }); await shot('apex-gt-ac-adjusted');
     report.checks.push('AC half-degree steps, fan/power transitions, bounds, AUTO cancel-before-write, recirculation');
     await send({ [K.temp]: null });

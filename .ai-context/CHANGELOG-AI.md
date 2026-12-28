@@ -1,3 +1,9 @@
+## 2026-12-28 — ApexGT: recirculação corrigida; Telas mostra "Legado"
+
+- ApexGT 1.0.24: `car.hvac.cycle_mode` 0 aparece como RECIRC. (aceso) e 1 como EXTERNO. Estava invertido. O comando não mudou.
+- Telas: o selo dos temas antigos passa de "Descontinuado" para "Legado".
+- VectorGT: dica da Navegação mais curta, para não encostar no mostrador com o mapa.
+
 ## 2026-12-28 — Segurar OK abre CarPlay/AA, consumo elétrico nas trips, toque arrastado na barra
 
 - VectorGT, Navegação: segurar OK abre na central o CarPlay ou o Android Auto conectado (`OPEN_PROJECTION`, mesma escolha do ícone da barra; sem celular, abre a tela de conexão).

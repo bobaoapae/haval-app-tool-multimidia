@@ -1,7 +1,7 @@
 <theme>
     <name>Apex GT</name>
     <description>Contour e Vector: dois displays Apex GT com instrumentos dinâmicos, menus do veículo, centro transparente para o ADAS nativo, velocidade calibrada como o HUD e projeção integrada ao mapa.</description>
-    <version>1.0.23</version>
+    <version>1.0.24</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>

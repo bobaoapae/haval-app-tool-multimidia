@@ -277,10 +277,10 @@
             text("ac-fan", state.acPower === null ? "--" : state.acPower === 0 ? "OFF" : number(state.acFan));
             text("ac-power", state.acPower === null ? "--" : state.acPower === 1 ? "LIGADO" : "DESL.");
             text("ac-auto", state.acAuto === null ? "--" : state.acAuto === 1 ? "AUTO" : "MANUAL");
-            text("ac-recycle", state.acRecycle === null ? "--" : state.acRecycle === 1 ? "RECIRC." : "EXTERNO");
+            text("ac-recycle", state.acRecycle === null ? "--" : state.acRecycle === 0 ? "RECIRC." : "EXTERNO");
             ["power", "auto", "recycle"].forEach(function (name) {
                 var field = "ac" + name.charAt(0).toUpperCase() + name.slice(1);
-                elements["ac-" + name].classList.toggle("is-on", state[field] === 1);
+                elements["ac-" + name].classList.toggle("is-on", state[field] === (name === "recycle" ? 0 : 1));   // the car sends 0 for recirculating
             });
             var fill = "scaleX(" + (temp === null ? 0 : (temp - 16) / 16) + ")";
             if (elements["ac-temp-fill"].style.transform !== fill) elements["ac-temp-fill"].style.transform = fill;

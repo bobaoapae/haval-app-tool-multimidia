@@ -248,7 +248,7 @@ fun CompactThemeCard(
                     ) {
                         Icon(Icons.Default.History, contentDescription = null,
                             tint = Color.White, modifier = Modifier.size(15.dp))
-                        Text("Descontinuado", fontSize = 12.sp, color = Color.White)
+                        Text("Legado", fontSize = 12.sp, color = Color.White)
                     }
                 }
 
