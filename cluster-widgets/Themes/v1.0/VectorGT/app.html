@@ -3153,8 +3153,9 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         ]) + gradient("lens", 'x1="0" y1="0" x2=".95" y2=".3"', [
             [0,"#070d1a",.52], [.19,"#eaf6ff",.24], [.32,"#41688d",.12],
             [.64,"#12233b",.04], [.85,"#010613",.48], [1,"#c1efff",.15]
-        ]) + gradient("signal", 'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="610" y2="100"', [
-            [0,"var(--g20-light)"], [.25,"var(--g20-primary)"], [1,"var(--g20-deep)"]
+        ]) + gradient("signal", 'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="610" y2="-600"', [
+            // The deep tone lies far above the bar, so its top stays bright.
+            [0,"var(--g20-light)"], [.106,"var(--g20-primary)"], [1,"var(--g20-deep)"]
         ])
             + '<pattern id="recovery-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">'
             + '<rect width="12" height="12" fill="#063e32"/>'
@@ -3184,7 +3185,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
     function halo(id, small) {
         // Wide to narrow: the light falls off softly without a filter. It stops short of the scale's numbers (owner, 2026-12-26).
-        return (small ? [[34, .06], [28, .07], [22, .09], [16, .13], [11, .18], [6, .28], [2, .4]] : [[42, .08], [34, .12], [26, .16], [19, .22], [12, .34], [5, .6]]).map(function (ring) {
+        return (small ? [[30, .05], [24, .06], [18, .08], [13, .11], [8, .16], [4, .24]] : [[36, .07], [29, .09], [22, .13], [16, .18], [10, .27], [4, .45]]).map(function (ring) {
             return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="' + ring[0] + '" opacity="' + ring[1] + '"/>';
         }).join('');
     }
@@ -3273,13 +3274,15 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
             + (right ? '<path class="recovery-zone" fill="url(#recovery-hatch)" d="' + ribbon(start, powerZero, 5, 74) + '"/>' : '')
-            // The dark glass lies under the fill, which stays solid down to its foot (owner, 2026-12-28).
-            + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
-            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            // The glass and its triangles lie under the fill, which reads as solid colour with only a trace of them
+            // above (owner, 2026-12-28).
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
+            + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
+            + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
+            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            + '<path class="detail" opacity=".3" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'
-            + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
             + '<path class="detail" fill="none" stroke="#e4f9ff" stroke-width="1.2" stroke-opacity=".36" d="' + rail(start,.98,18) + '"/>'
             + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(start,.993,75) + '"/>'
             + '<path fill="none" stroke="#87aac6" stroke-width="1.5" d="' + rail(start,.993,75) + '"/>';
@@ -3644,8 +3647,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var edge = "M" + lateralPoint(0, 50) + "H" + r.baseX + "L" + lateralPoint(1, 0) + "h88";
         return '<g class="lateral-pair">'
             + '<g class="rail-pane"><path class="lateral-blue-glass" fill="url(#glass)" d="' + blue + '"/>'
-            + '<path id="lateral-speed" fill="url(#signal)"/>'
-            + '<path fill="url(#facets)" d="' + blue + '"/></g>'
+            + '<path fill="url(#facets)" d="' + blue + '"/><path id="lateral-speed" fill="url(#signal)"/>'
+            + '<path opacity=".3" fill="url(#facets)" d="' + blue + '"/></g>'
             + '<g class="rail-light"><path fill="url(#blade)" d="' + gold + '"/>'
             + '<path d="M' + lateralPoint(1, r.rear) + 'L' + lateralPoint(0, r.rear) + 'h' + r.rearWidth
             + '" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
@@ -3716,14 +3719,14 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<g class="edge-rail"><g class="edge-behind">'
             + '<g class="inner-bar"><path fill="#050b13" fill-opacity=".55" d="' + rearGold + '"/><path fill="url(#blade)" d="' + rearGold + '"/>'
             + '<path fill="url(#edge-shade-gold)" d="' + rearGold + '"/></g>'
-            + '<path fill="url(#glass)" d="' + rearGlass + '"/><path id="edge-rear-speed" fill="url(#signal)"/>'
-            + '<path fill="url(#facets)" d="' + rearGlass + '"/><path fill="url(#edge-shade-glass)" d="' + rearGlass + '"/>'
+            + '<path fill="url(#glass)" d="' + rearGlass + '"/><path fill="url(#facets)" d="' + rearGlass + '"/><path id="edge-rear-speed" fill="url(#signal)"/>'
+            + '<path opacity=".3" fill="url(#facets)" d="' + rearGlass + '"/><path fill="url(#edge-shade-glass)" d="' + rearGlass + '"/>'
             + '<path d="M' + crossing(w, g).join(" ") + 'L' + behind(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
             + '<path fill="none" stroke="#ecf5ff" stroke-width="6" d="M' + tip.join(" ") + 'L' + top.join(" ") + 'h88"/>'
             + edgeTicks([150, 200], behind) + '</g>'
             + '<g class="inner-bar" clip-path="url(#edge-gold)"><g class="edge-front"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/><path fill="url(#blade)" d="' + gold + '"/></g></g>'
-            + '<g clip-path="url(#edge-glass)"><g class="edge-front"><path fill="url(#glass)" d="' + blue + '"/><path id="edge-speed" fill="url(#signal)"/>'
-            + '<path fill="url(#facets)" d="' + blue + '"/>'
+            + '<g clip-path="url(#edge-glass)"><g class="edge-front"><path fill="url(#glass)" d="' + blue + '"/><path fill="url(#facets)" d="' + blue + '"/><path id="edge-speed" fill="url(#signal)"/>'
+            + '<path opacity=".3" fill="url(#facets)" d="' + blue + '"/>'
             + '<path d="M' + front(g, edge.foot).join(" ") + 'L' + front(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
             + '<path fill="none" stroke="#ecf5ff" stroke-width="6" d="M' + (foot[0] + 50) + ' ' + foot[1] + 'H' + foot[0] + 'L' + front(0, edge.top).join(" ") + '"/></g></g>'
             + '<g class="edge-front">' + edgeTicks([0, 50, 100], front) + '</g>'
@@ -3751,8 +3754,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + paints() + '</defs>'  + sill() + lateralTrim()
             + '<g class="single-rail"><g class="native-rail">'
             + '<g class="rail-pane"><path fill="url(#glass)" d="M132 144H252L695 651H575Z"/>'
-            + '<path id="single-speed" fill="url(#signal)"/>'
-            + '<path fill="url(#facets)" d="M132 144H252L695 651H575Z"/></g>'
+            + '<path fill="url(#facets)" d="M132 144H252L695 651H575Z"/><path id="single-speed" fill="url(#signal)"/>'
+            + '<path opacity=".3" fill="url(#facets)" d="M132 144H252L695 651H575Z"/></g>'
             + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L745 651H650Z"/>'
             + '<path d="M207 144L650 651H745" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M625 651H575L132 144H220"/>'

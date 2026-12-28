@@ -1,3 +1,9 @@
+## 2026-12-28 — VectorGT 1.0.4: barras dos mostradores sólidas, brilho mais suave
+
+- Os triângulos da barra vazia passaram para baixo do preenchimento (só um traço de 30% fica por cima) e o tom escuro do topo ficou mais claro; vale também para as barras do Lateral.
+- Brilho um pouco menor nos mostradores e nos medidores de combustível e bateria.
+- Validação: build, 46 cenários e navegador (Normal, Sport, Eco, mapa, Lateral).
+
 ## 2026-12-28 — VectorGT 1.0.3: mostradores mais vivos, opções do mapa entre colchetes
 
 - Velocidade e potência: o vidro escuro passou para baixo do preenchimento, que fica sólido até o pé; brilho mais forte em volta. Sem filtro nem animação nova.
