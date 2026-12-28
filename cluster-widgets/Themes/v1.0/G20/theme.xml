@@ -1,0 +1,94 @@
+<theme>
+    <name>G20</name>
+    <description>Dois mostradores angulares com o mapa no centro, menu próprio dentro do mostrador direito e cor à escolha.</description>
+    <version>1.0.0</version>
+    <thumbnail>thumbnail.png</thumbnail>
+    <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
+    <mainFile>app.html</mainFile>
+    <decentralized>true</decentralized>
+    <minBridgeVersion>1.0.2</minBridgeVersion>
+    <contractVersion>v1.0</contractVersion>
+    <!-- Wallpaper below the car's own graphics (scripts/bake-background.py). -->
+    <background>car-bg.png</background>
+    <!-- Impulse covers the car's clock, fuel and battery with that same wallpaper, so no bar shows.
+         Any enabled entry turns on Impulse's standard mask; the sizes below are what it covers there. -->
+    <nativeMasks>
+        <fuelMask enabled="true" x="0" y="653" width="730" height="67"/>
+        <batteryMask enabled="true" x="1190" y="653" width="730" height="67"/>
+        <topCenterMask enabled="true" x="710" y="0" width="500" height="67"/>
+    </nativeMasks>
+    <!-- Maps and apps use the whole panel; the theme draws its side fades over them. -->
+    <AppDefaultPosition>
+        <x>0</x>
+        <y>0</y>
+        <width>1920</width>
+        <height>720</height>
+    </AppDefaultPosition>
+    <!-- The theme draws its own turn-by-turn, under the gear. Place and style in Telas do not apply to it. -->
+    <TurnByTurn owner="theme"/>
+    <configurations>
+        <!-- Names must match PALETTES in src/g20-colors.js. -->
+        <configuration>
+            <id>g20_color</id>
+            <label>Cor</label>
+            <type>combo</type>
+            <options>Vermelho Sport, Vermelho GT, Azul Oceano, Azul Escuro, Verde, Âmbar, Roxo</options>
+            <default>Vermelho Sport</default>
+            <stateVariable>g20Color</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match OPTIONS in src/g20-status.js. -->
+        <configuration>
+            <id>g20_car</id>
+            <label>Carro na Tela de Pneus</label>
+            <type>combo</type>
+            <options>H6, H6 GT</options>
+            <default>H6</default>
+            <stateVariable>g20Car</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <configuration>
+            <id>g20_odometer</id>
+            <label>Hodômetro</label>
+            <type>boolean</type>
+            <default>true</default>
+            <stateVariable>g20Odometer</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>g20_power_kw</id>
+            <label>Potência em kW</label>
+            <type>boolean</type>
+            <default>true</default>
+            <stateVariable>g20PowerKw</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>g20_temperature</id>
+            <label>Temperatura</label>
+            <type>combo</type>
+            <options>Externa, Interna, Externa e Interna, Nenhuma</options>
+            <default>Externa</default>
+            <stateVariable>g20Temperature</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>g20_regen</id>
+            <label>Indicador de Regen</label>
+            <type>combo</type>
+            <options>Barras e Texto, Barras, Nenhum</options>
+            <default>Barras e Texto</default>
+            <stateVariable>g20Regen</stateVariable>
+            <group>Indicadores</group>
+        </configuration>
+        <configuration>
+            <id>g20_traction</id>
+            <label>Indicador de Tração</label>
+            <type>combo</type>
+            <options>Ícone e Texto, Ícone, Texto, Nenhum</options>
+            <default>Ícone e Texto</default>
+            <stateVariable>g20Traction</stateVariable>
+            <group>Indicadores</group>
+        </configuration>
+    </configurations>
+</theme>

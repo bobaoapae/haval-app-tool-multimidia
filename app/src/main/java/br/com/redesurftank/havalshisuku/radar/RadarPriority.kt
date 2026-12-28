@@ -28,9 +28,9 @@ object RadarPriority {
 }
 
 /**
- * Holds back a radar sound while the camera isn't shown (a maneuver comes first) and plays it
- * once the camera takes the slot, so the owner never hears an alert for a camera the screens
- * don't show. Only the strongest held sound plays (near beats approach).
+ * Holds back a radar sound while a maneuver comes first and plays it once the camera
+ * takes priority. Per-destination display filters are independent and do not gate sounds.
+ * Only the strongest held sound plays (near beats approach).
  */
 class RadarSoundGate {
     private var pending: RadarAlertEngine.Event? = null

@@ -4390,6 +4390,35 @@ body.display-mapa .mask-panel.right {
   z-index: 1000;
 }
 
+.dashboard-warning-label .warn-press {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+.dashboard-warning-label.show-press .warn-text {
+  display: none;
+}
+.dashboard-warning-label.show-press .warn-press {
+  display: inline-flex;
+}
+.dashboard-warning-label .warn-back-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* warningKind 'info' (e.g. fuel door ready): white label reading INFO / PRESS <back>. */
+.dashboard-warning-label.info {
+  background-color: #ffffff;
+  color: #0b0f17;
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.45);
+}
+
+
 
 .gauge-top-info {
 

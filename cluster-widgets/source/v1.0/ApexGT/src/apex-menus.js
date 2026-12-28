@@ -101,6 +101,8 @@
         var root = options.root;
         var mount = options.mount;
         var display = options.display || null;
+        // A velocidade do mostrador (apex-speed.js): o gráfico não pode mostrar outra.
+        var shownSpeed = options.shownSpeed || function (raw) { return raw; };
         var disposed = false;
         var frame = null;
         var feedbackTimer = null;
@@ -238,7 +240,7 @@
         function renderGraph() {
             selectTabs("graph", graphIndex);
             var metric = graphIndex === 0 ? "power" : "speed";
-            var value = graphIndex === 0 ? power() : state.speed;
+            var value = graphIndex === 0 ? power() : shownSpeed(state.speed);
             text("graph-value", number(value, graphIndex === 0 ? 1 : 0));
             text("graph-unit", graphIndex === 0 ? "kW" : "km/h");
             text("graph-range", graphIndex === 0 ? "−100 / 100 kW" : "0 / 180 km/h");
@@ -246,6 +248,7 @@
             graphBars.forEach(function (bar, index) {
                 var sampleIndex = index - (18 - samples.length);
                 var sample = sampleIndex >= 0 ? samples[sampleIndex] : null;
+                if (metric === "speed" && sample !== null) sample = shownSpeed(sample);
                 var ratio = sample === null ? 0 : Math.min(1, Math.abs(sample) / (metric === "speed" ? 180 : 100));
                 var height = Math.max(2, ratio * 100).toFixed(1) + "%";
                 if (bar.style.height !== height) bar.style.height = height;
@@ -274,10 +277,10 @@
             text("ac-fan", state.acPower === null ? "--" : state.acPower === 0 ? "OFF" : number(state.acFan));
             text("ac-power", state.acPower === null ? "--" : state.acPower === 1 ? "LIGADO" : "DESL.");
             text("ac-auto", state.acAuto === null ? "--" : state.acAuto === 1 ? "AUTO" : "MANUAL");
-            text("ac-recycle", state.acRecycle === null ? "--" : state.acRecycle === 1 ? "RECIRC." : "EXTERNO");
+            text("ac-recycle", state.acRecycle === null ? "--" : state.acRecycle === 0 ? "RECIRC." : "EXTERNO");
             ["power", "auto", "recycle"].forEach(function (name) {
                 var field = "ac" + name.charAt(0).toUpperCase() + name.slice(1);
-                elements["ac-" + name].classList.toggle("is-on", state[field] === 1);
+                elements["ac-" + name].classList.toggle("is-on", state[field] === (name === "recycle" ? 0 : 1));   // the car sends 0 for recirculating
             });
             var fill = "scaleX(" + (temp === null ? 0 : (temp - 16) / 16) + ")";
             if (elements["ac-temp-fill"].style.transform !== fill) elements["ac-temp-fill"].style.transform = fill;

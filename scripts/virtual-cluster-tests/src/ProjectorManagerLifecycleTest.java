@@ -5,6 +5,7 @@ import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
 import br.com.redesurftank.App;
+import br.com.redesurftank.havalshisuku.managers.MainScreenGate;
 import br.com.redesurftank.havalshisuku.managers.ProjectorManager;
 import br.com.redesurftank.havalshisuku.managers.ServiceManager;
 import br.com.redesurftank.havalshisuku.managers.StealthModeManager;
@@ -69,6 +70,7 @@ public final class ProjectorManagerLifecycleTest {
             Handler.reset();
             Presentation.reset();
             ServiceManager.getInstance().listeners.clear();
+            MainScreenGate.engineStates.clear();
             StealthModeManager.active = false;
             if (enabled != null) preferences.values.put(ENABLE, enabled);
             displays = new DisplayManager(displayIds);
@@ -345,6 +347,7 @@ public final class ProjectorManagerLifecycleTest {
             equal(1, latest(3).screenOffCalls, "one off event to current D3");
             equal(1, latest(3).screenOnCalls, "one on event to current D3");
             equal(0, oldD3.screenOffCalls, "dismissed D3 is not an event target");
+            truth(java.util.List.of(false, true).equals(MainScreenGate.engineStates), "the projection maps get each engine state once");
         });
         run("normal D1 policy and existing stealth suppression stay intact", () -> {
             Fixture f = new Fixture(false, 1, 3);

@@ -1,0 +1,3 @@
+/* The car of the tyre page, one picture per body (setting "Carro"). The build pastes them in. */
+.g20-car-top{background-image:url("../assets/car-h6.webp")}
+.is-gt .g20-car-top{background-image:url("../assets/car-gt.webp")}

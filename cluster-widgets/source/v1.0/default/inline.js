@@ -146,6 +146,13 @@ processHtml(indexHtmlPath, appOutputPath);
 // Inline dynamic assets (css referenced in JS)
 inlineDynamicAssets(appOutputPath);
 
+// The pictures the Telas card cycles through (theme.xml <thumbnails>, cluster-widgets/dev/capture-thumbnails.py)
+function copyPreviews(destination) {
+  fs.readdirSync(__dirname).filter(function (f) { return /^thumb-\d+\.webp$/.test(f); }).forEach(function (f) {
+    fs.copyFileSync(path.join(__dirname, f), path.join(destination, f));
+  });
+}
+
 // Copy to Android assets (default theme only)
 var androidRawPath = path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'main', 'res', 'raw', 'app.html');
 var androidAssetsThemeXmlPath = path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'main', 'assets', 'Default', 'theme.xml');
@@ -164,6 +171,7 @@ try {
     fs.copyFileSync(thumbSrc, androidAssetsThumbPath);
     console.log(`✅ Copiado thumbnail.png para Android assets: ${androidAssetsThumbPath}`);
   }
+  copyPreviews(path.dirname(androidAssetsThumbPath));
 } catch (err) {
   console.error(`❌ Erro ao copiar para Android assets/res: ${err.message}`);
 }
@@ -186,6 +194,7 @@ try {
     fs.copyFileSync(thumbSrcThemes, thumbDestThemes);
     console.log(`✅ Copiado thumbnail.png para Themes: ${thumbDestThemes}`);
   }
+  copyPreviews(path.dirname(thumbDestThemes));
 } catch (err) {
   console.error(`❌ Erro ao copiar para Themes: ${err.message}`);
 }

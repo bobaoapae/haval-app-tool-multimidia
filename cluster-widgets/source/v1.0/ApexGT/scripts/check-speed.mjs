@@ -85,4 +85,45 @@ test('cleanup freezes preferences', () => {
     assert.equal(s.isAdjustmentEnabled(), false);
 });
 
+test('the speed graph shows the dial speed, value and bars', () => {
+    const frames = [];
+    const node = (id) => ({
+        id, textContent: '', hidden: false, style: {}, children: [],
+        classList: { add() {}, remove() {}, toggle() {} },
+        setAttribute() {}, getAttribute: () => null, addEventListener() {}, removeEventListener() {}
+    });
+    const nodes = new Map();
+    const mount = node('apex-menus');
+    Object.defineProperty(mount, 'innerHTML', {
+        set(html) {
+            for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) nodes.set(id, node(id));
+            nodes.get('apex-menu-graph-bars').children = Array.from({ length: 18 }, () => node(''));
+        }
+    });
+    mount.querySelectorAll = (query) => query === '[id]' ? [...nodes.values()] : [];
+    const window = {
+        requestAnimationFrame: (run) => frames.push(run), cancelAnimationFrame() {},
+        setTimeout: () => 1, clearTimeout() {}, addEventListener() {}, removeEventListener() {}
+    };
+    let now = 1000; // each key press 100 ms after the last, past the key debounce
+    const context = vm.createContext({ window, console, Date: { now: () => (now += 100) } });
+    vm.runInContext(shared, context);
+    vm.runInContext(source, context);
+    vm.runInContext(fs.readFileSync(path.join(root, 'src/apex-menus.js'), 'utf8'), context);
+    const speed = window.ApexSpeed.create();
+    const menus = window.ApexMenus.create({ root: node('apex-gt'), mount, shownSpeed: (raw) => speed.display(raw) });
+    menus.onCardChanged(1);
+    // Menu: INFORMAÇÕES -> GRÁFICOS, open it, power -> speed.
+    for (const key of ['DOWN', 'ENTER', 'DOWN']) menus.onKeyEvent(key);
+    menus.update('car.basic.vehicle_speed', 94);
+    while (frames.length) frames.shift()();
+    assert.equal(nodes.get('apex-menu-graph-value').textContent, String(speed.display(94)));
+    assert.notEqual(speed.display(94), 94);
+    assert.equal(nodes.get('apex-menu-graph-bars').children[17].style.height, `${(speed.display(94) / 1.8).toFixed(1)}%`);
+    // The page hands the menus the same function its dial uses.
+    const page = fs.readFileSync(path.join(root, 'src/apex-gt.js'), 'utf8');
+    assert.match(page, /ApexMenus\.create\(\{[^}]*shownSpeed: shownSpeed[^}]*\}\)/);
+    assert.match(page, /var speed = shownSpeed\(state\.speed\);/);
+});
+
 console.log(`Apex GT speed calibration: ${cases} behavioral cases passed.`);

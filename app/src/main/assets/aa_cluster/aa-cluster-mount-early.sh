@@ -3,6 +3,8 @@
 # No md5: hashing the Service made the last boot finish after the process
 # had already started, and the later swap broke the phone certificate.
 # "app-only" (Mapa no cluster off): bind the visual App, leave the Service stock.
+# Closing the telnet session must never stop a mount half-way (App bound, Service not).
+trap '' HUP
 MODE="${1:-all}"
 STAGE=/data/local/tmp/aa_patches
 SVC=$STAGE/AndroidAutoService.apk
@@ -10,7 +12,7 @@ APP=$STAGE/AndroidAutoApp.apk
 VSVC=/vendor/app/AndroidAutoService/AndroidAutoService.apk
 VAPP=/vendor/app/AndroidAutoApp/AndroidAutoApp.apk
 note() {
-    echo "$1 $(cut -d. -f1 /proc/uptime)" >> /data/local/tmp/aa-cluster-early.log
+    echo "$1 $(cut -d' ' -f1 /proc/uptime)" >> /data/local/tmp/aa-cluster-early.log
     echo "$1"
 }
 if [ "$MODE" != "app-only" ] && ! [ -f $SVC ]; then note MOUNT_NO_SOURCE; exit 0; fi

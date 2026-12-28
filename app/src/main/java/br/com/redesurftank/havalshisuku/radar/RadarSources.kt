@@ -79,7 +79,10 @@ object RadarSources {
                     ?.let { if (direction == "backward") RadarGeo.normalize(it + 180f) else it }
                 else -> RadarGeo.parseCompass(direction)
             }
-            cameras.add(RadarCamera(lat, lon, RadarGeo.parseLimit(tags.optString("maxspeed", "")), bearing, RadarCamera.Source.OSM))
+            cameras.add(RadarCamera(lat, lon, RadarGeo.parseLimit(tags.optString("maxspeed", "")), bearing,
+                RadarCamera.Source.OSM, bidirectional = direction == "both",
+                directionBasis = if (direction == "forward" || direction == "backward")
+                    RadarCamera.DirectionBasis.OSM_WAY_ORIENTATION else RadarCamera.DirectionBasis.OSM_ORIENTATION))
         }
         return cameras
     }
@@ -129,7 +132,8 @@ object RadarSources {
         val lon: Double,
         val limit: Int?,
         /** 1 = towards increasing km ("Crescente"), -1 = decreasing, 0 = both. */
-        val sense: Int
+        val sense: Int,
+        val explicitBoth: Boolean
     )
 
     /**
@@ -157,7 +161,10 @@ object RadarSources {
             val lon = num(at(iLon)) ?: continue
             // Swapped or zeroed coordinates show up as points outside the region.
             if (lat !in -34.0..6.0 || lon !in -75.0..-34.0) continue
-            val sense = at(iSense).orEmpty().trim().lowercase().let {
+            val senseText = at(iSense).orEmpty().trim().lowercase()
+            val senses = senseText.split('/').map { it.trim() }
+            val explicitBoth = senses.any { it.startsWith("cres") } && senses.any { it.startsWith("decres") }
+            val sense = senseText.let {
                 when {
                     it.contains("/") -> 0
                     it.startsWith("cres") -> 1
@@ -165,14 +172,16 @@ object RadarSources {
                     else -> 0
                 }
             }
-            rows.add(AnttRow("${at(iRoad).orEmpty().trim()}|${at(iUf).orEmpty().trim()}", num(at(iKm)) ?: Double.NaN, lat, lon, RadarGeo.parseLimit(at(iLimit)), sense))
+            rows.add(AnttRow("${at(iRoad).orEmpty().trim()}|${at(iUf).orEmpty().trim()}", num(at(iKm)) ?: Double.NaN, lat, lon, RadarGeo.parseLimit(at(iLimit)), sense, explicitBoth))
         }
         val byRoad = rows.groupBy { it.road }
         return rows.map { r ->
             val bearing = if (r.sense == 0) null else kmBearing(r, byRoad[r.road].orEmpty())?.let {
                 if (r.sense > 0) it else RadarGeo.normalize(it + 180f)
             }
-            RadarCamera(r.lat, r.lon, r.limit, bearing, RadarCamera.Source.ANTT)
+            RadarCamera(r.lat, r.lon, r.limit, bearing, RadarCamera.Source.ANTT,
+                bidirectional = r.sense == 0 && r.explicitBoth,
+                directionBasis = RadarCamera.DirectionBasis.ANTT_INFERRED)
         }
     }
 
@@ -195,19 +204,20 @@ object RadarSources {
 
     /** ANTT radars with no OSM camera nearby: their roads must be asked for by position. */
     fun anttOnly(osm: List<RadarCamera>, antt: List<RadarCamera>): List<RadarCamera> {
-        val index = RadarIndex(osm)
-        return antt.filter { a ->
-            var near = false
-            index.forEachNear(a.lat, a.lon, MERGE_RADIUS_M) { _, _, _ -> near = true }
-            !near
-        }
+        val paired = matchPublicSources(osm, antt).mapTo(HashSet()) { it.left }
+        return antt.filterIndexed { i, _ -> i !in paired }
     }
 
     // ---- merge ----
 
-    /** An ANTT radar and an OSM camera this close (and pointing the same way) are one camera. */
-    const val MERGE_RADIUS_M = 60.0
+    /** Shared maximum distance between observations of the same equipment. */
+    const val MERGE_RADIUS_M = 30.0
     private const val MERGE_MAX_ANGLE = 60f
+
+    private fun matchPublicSources(osm: List<RadarCamera>, antt: List<RadarCamera>): List<RadarMerge.Pairing> {
+        if (osm.isEmpty() || antt.isEmpty()) return emptyList()
+        return RadarMerge.pair(antt, osm, MERGE_RADIUS_M, MERGE_MAX_ANGLE, strictLimit = false)
+    }
 
     /**
      * OSM + ANTT without duplicates. ANTT is the operator's own record, so it wins on the
@@ -216,27 +226,24 @@ object RadarSources {
      */
     fun merge(osm: List<RadarCamera>, antt: List<RadarCamera>): List<RadarCamera> {
         if (antt.isEmpty()) return osm
-        val index = RadarIndex(osm)
+        val pairs = matchPublicSources(osm, antt).associateBy { it.left }
         val used = BooleanArray(osm.size)
         val merged = ArrayList<RadarCamera>(osm.size + antt.size)
-        for (a in antt) {
-            var best = -1
-            var bestD = Double.MAX_VALUE
-            index.forEachNear(a.lat, a.lon, MERGE_RADIUS_M) { i, cam, d ->
-                if (used[i] || d >= bestD) return@forEachNear
-                if (a.bearing != null && cam.bearing != null && RadarGeo.angleDiff(a.bearing, cam.bearing) > MERGE_MAX_ANGLE) return@forEachNear
-                best = i
-                bestD = d
-            }
-            if (best < 0) {
+        for (ai in antt.indices.sortedBy { RadarMerge.key(antt[it]) }) {
+            val a = antt[ai]
+            val pair = pairs[ai]
+            if (pair == null) {
                 merged.add(a)
                 continue
             }
-            used[best] = true
-            val o = osm[best]
-            merged.add(a.copy(lat = o.lat, lon = o.lon, limitKmh = a.limitKmh ?: o.limitKmh, bearing = a.bearing ?: o.bearing))
+            used[pair.right] = true
+            val o = osm[pair.right]
+            val direction = if (a.bearing != null || a.bidirectional) a else o
+            merged.add(a.copy(lat = o.lat, lon = o.lon, limitKmh = a.limitKmh ?: o.limitKmh,
+                bearing = direction.bearing, directionBasis = direction.effectiveDirectionBasis,
+                bidirectional = direction.bidirectional, origins = RadarMerge.origins(a, o)))
         }
-        osm.forEachIndexed { i, cam -> if (!used[i]) merged.add(cam) }
+        osm.indices.sortedBy { RadarMerge.key(osm[it]) }.forEach { i -> if (!used[i]) merged.add(osm[i]) }
         return merged
     }
 }

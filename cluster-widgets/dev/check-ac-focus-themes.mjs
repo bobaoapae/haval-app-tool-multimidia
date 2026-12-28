@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const read = path => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const read = path => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const helper = await import('../source/v1.0/shared/utils/clusterAcFocus.js');
 const minimalist = read('source/v1.0/minimalist/src/core/main.js');
 const component = read('source/v1.0/minimalist/src/core/components/aircon/mainAcControl.js');
@@ -138,9 +138,9 @@ for (const focus of ['temp', 'fan']) {
     }
 }
 assert(minimalist.includes("window.removeEventListener('cluster-ac-focus-bridge-ready', rehydrateMockAcFocus);"));
-for (const [name, version] of [['default', '1.4.49'], ['minimalist', '1.0.9'], ['ApexGT', '1.0.18']]) {
+for (const [name, version] of [['default', '1.4.55'], ['minimalist', '1.0.18'], ['ApexGT', '1.0.24'], ['G20', '1.0.0'], ['VectorGT', '1.0.0'], ['RR', '1.0.0']]) {
     const manifest = read(`source/v1.0/${name}/theme.xml`);
     assert(manifest.includes(`<version>${version}</version>`));
     assert(manifest.includes('<minBridgeVersion>1.0.2</minBridgeVersion>'));
 }
-console.log(`Global AC focus theme integration: ${checks} scenarios passed; three manifests verified.`);
+console.log(`Global AC focus theme integration: ${checks} scenarios passed; six manifests verified.`);

@@ -333,6 +333,11 @@ Regras de contrato:
   `ProjectorManager` na main thread. `IntelligentVehicleControlService` continua obrigatorio.
 - `com.beantechs.voice.adapter` deve ser restaurado para dados completos de veiculo/DVR/modelo,
   mesmo que a UI de voz esteja desativada durante diagnostico.
+- Atualizacao 2026-12-21: "tolera a ausencia" deixava `IVehicle`/`IDvr`/`IVehicleModel` nulos ate o
+  proximo boot (vidros, teto e cortina mudos; carro em 2026-12-19, issue #138). Agora cada uso chama
+  `ensureVoiceAdapterBinders()`, que busca de novo o que falta ou morreu (no maximo a cada 2 s,
+  `VoiceAdapterBinderPolicy`). Eventos duraveis: `voice_adapter_binders`, `window_close_request`,
+  `window_close_result`, `window_close_skip`, `lock_trigger_refused`, `power_off_dms_state`.
 
 ## Atualizacao 2026-06-01
 

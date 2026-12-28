@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.*
@@ -44,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.BuildConfig
 import br.com.redesurftank.havalshisuku.R
@@ -63,6 +69,7 @@ import br.com.redesurftank.havalshisuku.models.ThemeMetadata
 import br.com.redesurftank.havalshisuku.models.ThemeConfig
 import br.com.redesurftank.havalshisuku.ui.components.HsvColorPicker
 import br.com.redesurftank.havalshisuku.ui.components.ImpTokens
+import br.com.redesurftank.havalshisuku.ui.components.ServiceChoiceButtons
 import br.com.redesurftank.havalshisuku.ui.components.StyledCard
 import br.com.redesurftank.havalshisuku.ui.components.StyledTextField
 import coil.compose.AsyncImage
@@ -107,6 +114,78 @@ fun saveRevisionHistory(prefs: SharedPreferences, history: List<RevisionEntry>) 
     prefs.edit { putString(SharedPreferencesKeys.INSTRUMENT_REVISION_HISTORY.key, json) }
 }
 
+/** How long the theme cards rest on a picture before the next round of changes. */
+private const val THEME_PREVIEW_HOLD_MS = 5000L
+/** Gap between one card's change and the next card's, so they never all change at once. */
+private const val THEME_PREVIEW_STAGGER_MS = 300L
+private const val THEME_PREVIEW_FADE_MS = 600
+
+/**
+ * A theme's preview pictures, one at a time, fading to the next when [step] moves. All of them stay
+ * composed so the next one is already decoded; one that never loads (offline) is skipped.
+ */
+@Composable
+private fun ThemePreviewSlides(
+        images: List<String>,
+        step: Int,
+        contentDescription: String,
+        modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val loaded = remember(images) { mutableStateListOf<Int>() }
+    val shown = loaded.sorted().let { if (it.isEmpty()) 0 else it[step % it.size] }
+    Box(modifier) {
+        images.forEachIndexed { index, image ->
+            val model =
+                    remember(image) {
+                        // A bare name is a drawable of the app; anything else is a path or a URL.
+                        if (image.startsWith("http") || image.startsWith("/") || image.startsWith("file:")) image
+                        else context.resources.getIdentifier(image, "drawable", context.packageName)
+                                .let { if (it != 0) it else image }
+                    }
+            val alpha by animateFloatAsState(
+                    targetValue = if (index == shown) 1f else 0f,
+                    animationSpec = tween(THEME_PREVIEW_FADE_MS),
+                    label = "themePreview"
+            )
+            AsyncImage(
+                    model = model,
+                    contentDescription = if (index == 0) contentDescription else null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { if (index !in loaded) loaded.add(index) }
+            )
+        }
+    }
+}
+
+private val ThemeMetadata.previewKey: String
+    get() = folderName.ifBlank { name }
+
+/**
+ * How many times each theme's card has changed picture, by folder name. One round every few seconds,
+ * card after card in the order of [themes], only while the screen is visible.
+ */
+@Composable
+internal fun rememberThemePreviewSteps(themes: List<ThemeMetadata>): Map<String, Int> {
+    val steps = remember { mutableStateMapOf<String, Int>() }
+    val changing = themes.filter { it.previewImages.size > 1 }.map { it.previewKey }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(changing, lifecycleOwner) {
+        if (changing.isEmpty()) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(THEME_PREVIEW_HOLD_MS)
+                changing.forEach { theme ->
+                    steps[theme] = (steps[theme] ?: 0) + 1
+                    delay(THEME_PREVIEW_STAGGER_MS)
+                }
+            }
+        }
+    }
+    return steps
+}
+
 @Composable
 fun CompactThemeCard(
         theme: ThemeMetadata,
@@ -115,6 +194,7 @@ fun CompactThemeCard(
         hasUpdate: Boolean,
         isDownloading: Boolean,
         canDelete: Boolean = true,
+        previewStep: Int = 0,
         onAction: () -> Unit,
         onUpdate: () -> Unit,
         onDelete: () -> Unit
@@ -140,29 +220,13 @@ fun CompactThemeCard(
                                     .background(ImpTokens.Container, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
             ) {
-                val model =
-                        remember(theme.thumbnailUrl) {
-                            if (theme.thumbnailUrl.isNotEmpty() &&
-                                            !theme.thumbnailUrl.startsWith("http") &&
-                                            !theme.thumbnailUrl.startsWith("/")
-                            ) {
-                                context.resources.getIdentifier(
-                                                theme.thumbnailUrl,
-                                                "drawable",
-                                                context.packageName
-                                        )
-                                        .let { if (it != 0) it else theme.thumbnailUrl }
-                            } else {
-                                theme.thumbnailUrl
-                            }
-                        }
-
-                if (theme.thumbnailUrl.isNotEmpty()) {
-                    AsyncImage(
-                            model = model,
+                val images = theme.previewImages
+                if (images.isNotEmpty()) {
+                    ThemePreviewSlides(
+                            images = images,
+                            step = previewStep,
                             contentDescription = theme.name,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
                     )
                 } else {
                     Icon(
@@ -171,6 +235,21 @@ fun CompactThemeCard(
                             tint = Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(32.dp)
                     )
+                }
+
+                if (ThemeManager.isDeprecatedTheme(theme)) {
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .padding(4.dp)
+                            .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null,
+                            tint = Color.White, modifier = Modifier.size(15.dp))
+                        Text("Legado", fontSize = 12.sp, color = Color.White)
+                    }
                 }
 
                 // Selected indicator overlay
@@ -759,6 +838,12 @@ fun TelasTab() {
                                                 merged.add(
                                                         remote.copy(
                                                                 version = local.version,
+                                                                // Settings belong to the installed copy:
+                                                                // its app.html reads them, and the catalog
+                                                                // may be a different version.
+                                                                configurations = local.configurations,
+                                                                // A catalog package without them keeps the installed ones.
+                                                                thumbnails = remote.thumbnails.ifEmpty { local.thumbnails },
                                                                 isLocal = true,
                                                                 isDownloaded = true,
                                                                 hasUpdate = hasUpdate
@@ -827,18 +912,27 @@ fun TelasTab() {
                             }
                         }
 
-                        Row(
-                                modifier =
-                                        Modifier.fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
-                                                .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        val orderedThemes =
+                                remember(allThemes, selectedTheme) {
+                                    ThemeManager.orderForDisplay(allThemes, selectedTheme)
+                                }
+                        val previewSteps = rememberThemePreviewSteps(orderedThemes)
+                        // A grid now that there are more themes than fit in one row: the cards keep
+                        // their 300 dp and wrap. The selected one still comes first (orderForDisplay).
+                        FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            allThemes.forEach { theme ->
+                            orderedThemes.forEach { theme ->
+                              // Keyed by theme: a card's remembered state (e.g. its open
+                              // config dialog) must follow the theme, not the list slot.
+                              key(theme.folderName.ifBlank { theme.name }) {
                                 val isDefaultDownloaded =
                                         localThemes.any { it.folderName == "Default" }
                                 CompactThemeCard(
                                         theme = theme,
+                                        previewStep = previewSteps[theme.previewKey] ?: 0,
                                         isDownloaded = theme.isDownloaded,
                                         isSelected = selectedTheme == theme.name,
                                         hasUpdate = theme.hasUpdate,
@@ -921,6 +1015,7 @@ fun TelasTab() {
                                             }
                                         }
                                 )
+                              }
                             }
                         }
                         Spacer(Modifier.height(16.dp))
@@ -1114,39 +1209,157 @@ fun TelasTab() {
                         }
                     }
 
-                    // ── RIGHT CARD (60%): Exibição do cluster (alinhado com Próxima Revisão abaixo) ──
+                    // ── RIGHT CARD (60%): mapa no cluster, aplicativo e unidade de consumo (owner,
+                    // 2026-12-04): three rows spread over the left card's height, as before.
                     Column(
                         modifier = Modifier
                             .weight(0.60f)
                             .fillMaxHeight()
                             .background(Color(0xFF2A2F37), RoundedCornerShape(8.dp))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text(
-                                "Exibição do cluster",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Como o consumo aparece no painel",
-                                color = Color(0xFFB0B8C4),
-                                fontSize = 12.sp
+                        // TODO(owner, 2026-12-04): turn-by-turn card customization (position, size,
+                        // style, theme override) is parked: the Personalizar popup
+                        // (TbtCardCustomizeDialog) did not visibly change the card on the car. Until
+                        // it is reworked the card uses the fixed glass + frost defaults
+                        // (TbtHostCardSettings.read). See docs/architecture/tbt-host-card.md §12.
+                        // Navigation on the cluster (owner, 2026-11-30): the theme's turn-by-turn and
+                        // the map on D3, together. The radar and the HUD are unaffected.
+                        var showClusterNavigation by remember {
+                            mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = allClusterFunctionsEnabled) {
+                                    val next = !showClusterNavigation
+                                    showClusterNavigation = next
+                                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
+                                    br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.onNavigationSettingChanged()
+                                    br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.settingChanged()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Exibe a tela do mapa do Android Auto ou do CarPlay no cluster, com as indicações curva a curva.",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = showClusterNavigation,
+                                enabled = allClusterFunctionsEnabled,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
+                                modifier = Modifier.padding(start = 16.dp)
                             )
                         }
+                        HorizontalDivider(color = ImpTokens.Container)
 
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // 2. Unidade de Consumo de Combustível
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                "Unidade de Consumo",
-                                color = ImpTokens.TextSecondary,
-                                fontSize = 11.sp
+                        // "Iniciar aplicativo na projeção no cluster" (owner, 2026-12-03/04; was "Abrir
+                        // Impulse Drive na projeção do cluster" in Configurações). Fires when AA or
+                        // CarPlay goes to the cluster, and once per trip when its map starts there.
+                        var clusterServiceOn by remember {
+                            mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, false))
+                        }
+                        var clusterServiceAction by remember {
+                            mutableStateOf(
+                                prefs.getString(
+                                    SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key,
+                                    BottomBarState.SwipeUpAction.DASHBOARD.key
+                                ) ?: BottomBarState.SwipeUpAction.DASHBOARD.key
                             )
+                        }
+                        var clusterServicePackage by remember {
+                            mutableStateOf(prefs.getString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, "") ?: "")
+                        }
+                        var showClusterServicePicker by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = allClusterFunctionsEnabled) {
+                                    val next = !clusterServiceOn
+                                    clusterServiceOn = next
+                                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, next) }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.description,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Quando o AA ou o CarPlay aparece no cluster, abre na tela central:",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = clusterServiceOn,
+                                enabled = allClusterFunctionsEnabled,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
+                                modifier = Modifier.padding(start = 16.dp)
+                            )
+                        }
+                        if (clusterServiceOn) {
+                            ServiceChoiceButtons(
+                                selected = BottomBarState.SwipeUpAction.effective(clusterServiceAction, clusterServicePackage),
+                                customPackage = clusterServicePackage,
+                                enabled = allClusterFunctionsEnabled,
+                                onSelect = { option ->
+                                    clusterServiceAction = option.key
+                                    prefs.edit { putString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key, option.key) }
+                                    if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) showClusterServicePicker = true
+                                }
+                            )
+                        }
+                        if (showClusterServicePicker) {
+                            AppPickerDialog(
+                                onDismiss = { showClusterServicePicker = false },
+                                onAppSelected = { app ->
+                                    clusterServicePackage = app.packageName
+                                    prefs.edit { putString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, app.packageName) }
+                                    showClusterServicePicker = false
+                                }
+                            )
+                        }
+                        HorizontalDivider(color = ImpTokens.Container)
+
+                        // Unidade de consumo (owner, 2026-12-04; was "Exibição do cluster" with a
+                        // second label above the buttons): one row, buttons on the right.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Unidade de consumo",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Como o consumo aparece no painel",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.width(280.dp).padding(start = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 val units = listOf("liters" to "Litros", "percent" to "Porcentagem")
@@ -1177,7 +1390,6 @@ fun TelasTab() {
                                 }
                             }
                         }
-                    }
                 }
             }
 
@@ -1297,49 +1509,6 @@ fun TelasTab() {
                     Spacer(Modifier.height(16.dp))
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
-
-                // Navegação do Android Auto no painel (owner, 2026-10-25): the theme's turn-by-turn
-                // card. Off, the theme reads "no navigation"; the radar and the HUD are unaffected.
-                var showNavigationOnTheme by remember {
-                    mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .background(ImpTokens.TrackOff, RoundedCornerShape(8.dp))
-                        .clickable(enabled = allClusterFunctionsEnabled) {
-                            val next = !showNavigationOnTheme
-                            showNavigationOnTheme = next
-                            prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
-                            br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.republishDirections()
-                        }
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Navegação do Android Auto no painel",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Card de curva a curva no tema do cluster. O HUD e o radar não mudam.",
-                            color = ImpTokens.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = showNavigationOnTheme,
-                        enabled = allClusterFunctionsEnabled,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
-                        modifier = Modifier.padding(start = 16.dp, end = 8.dp)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
 
                 // Odômetro e Aviso de Revisão
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4893,6 +5062,85 @@ private fun normalizeHexColor(raw: String?, fallback: String): String {
  * that do not know this type simply fall through to the theme's <default>.
  */
 @OptIn(ExperimentalLayoutApi::class)
+/**
+ * A combo drawn as picture buttons: the theme's preview (animated WebP/GIF plays)
+ * above the option label, selected one outlined in the accent colour.
+ */
+@Composable
+private fun ThemeImageOptionTiles(
+    options: List<String>,
+    images: List<java.io.File>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    // Many options stay in one row on smaller tiles.
+    val compact = options.size > 6
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = selected == option
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF13151A))
+                    .border(
+                        width = 2.dp,
+                        color = if (isSelected) Color(0xFF4A9EFF) else Color(0xFF2C3139),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 6.dp else 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+            ) {
+                ThemePreviewImage(
+                    file = images[index],
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 38.dp else 56.dp)
+                )
+                Text(
+                    text = option,
+                    color = if (isSelected) Color.White else Color(0xFFB0B8C4),
+                    fontSize = if (compact) 11.sp else 13.sp,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Decodes with the platform ImageDecoder (API 28+, the app's minSdk), so animated
+ * WebP/GIF play without an extra image library. Decoding runs off the main thread
+ * and the animation stops when the tile leaves composition.
+ */
+@Composable
+private fun ThemePreviewImage(file: java.io.File, modifier: Modifier = Modifier) {
+    val drawable by produceState<android.graphics.drawable.Drawable?>(null, file) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(file))
+            }.onFailure { Log.w("TelasTab", "Preview decode failed: ${file.name}", it) }.getOrNull()
+        }
+    }
+    DisposableEffect(drawable) {
+        val animated = drawable as? android.graphics.drawable.AnimatedImageDrawable
+        animated?.start()
+        onDispose { animated?.stop() }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        },
+        update = { view -> if (view.drawable !== drawable) view.setImageDrawable(drawable) },
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun ThemeMultiConfigControl(
     options: List<String>,
@@ -5262,6 +5510,55 @@ private fun CustomColorPickerDialog(
     }
 }
 
+/**
+ * Text pills of a combo. Equal cells on one line while every name fits its cell; otherwise as many
+ * lines as needed, so a long list never squeezes or cuts the names.
+ */
+@Composable
+private fun ThemeTextOptions(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 13 sp bold is under 8 dp a letter; 20 dp keep the name off the pill's round ends.
+        val cell = (options.maxOfOrNull { it.length } ?: 1) * 8 + 20
+        val perLine = ((maxWidth.value - 8f) / cell).toInt().coerceIn(1, options.size.coerceAtLeast(1))
+        // Even lines (3 + 3, never 5 + 1).
+        val lines = (options.size + perLine - 1) / perLine
+        val columns = if (lines <= 1) options.size.coerceAtLeast(1) else (options.size + lines - 1) / lines
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF13151A), RoundedCornerShape(24.dp))
+                .padding(4.dp)
+        ) {
+            options.chunked(columns).forEach { line ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    line.forEach { option ->
+                        val isSelected = selected == option
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(if (isSelected) Color(0xFF4A9EFF) else Color.Transparent)
+                                .clickable { onSelect(option) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option,
+                                color = if (isSelected) Color.White else Color(0xFFB0B8C4),
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    repeat(columns - line.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeSettingsDialog(
@@ -5271,6 +5568,7 @@ fun ThemeSettingsDialog(
     val context = LocalContext.current
     val prefs = App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
     val listState = rememberLazyListState()
+    val screen = LocalConfiguration.current
 
     val defaultGroup = "Geral"
     // "Geral" always leads; every other tab follows the order it first appears in
@@ -5285,6 +5583,13 @@ fun ThemeSettingsDialog(
     var selectedGroup by remember(groups) { mutableStateOf(groups.firstOrNull() ?: defaultGroup) }
     val visibleConfigs = groupedConfigs[selectedGroup].orEmpty()
 
+    // Every save counts here, so a setting that depends on another (<disabledWhen>) follows at once.
+    var saves by remember { mutableIntStateOf(0) }
+    fun save(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+        saves++
+    }
+
     // One shared listState across tabs, so a tab switch has to rewind it - otherwise
     // arriving on a short tab leaves it scrolled past its own content.
     LaunchedEffect(selectedGroup) { listState.scrollToItem(0) }
@@ -5294,21 +5599,34 @@ fun ThemeSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
-            modifier = Modifier.width(640.dp).heightIn(max = 720.dp).padding(16.dp),
+            // Wide enough for six options in a row; the bottom bar draws over the panel's last 60-70 px,
+            // so the height stays near 80% of it, like the other dialogs.
+            modifier = Modifier
+                .widthIn(max = minOf(920f, screen.screenWidthDp * 0.9f).dp)
+                .heightIn(max = (screen.screenHeightDp * 0.8f).dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2228)),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.5.dp, Color(0xFF4A9EFF))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Ajustes: ${theme.name}",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                // Closing sits beside the title: always in reach, and no footer taking room from the list.
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Ajustes: ${theme.name}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Fechar", color = Color(0xFF4A9EFF), fontWeight = FontWeight.Bold)
+                    }
+                }
 
                 if (groups.size > 1) {
                     Row(
@@ -5341,12 +5659,12 @@ fun ThemeSettingsDialog(
                 HorizontalDivider(color = Color(0xFF2C3139))
 
                 Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                    // Extra bottom inset so the last control clears the "Role para ver
-                    // mais" fade/label and stays easy to tap when the list scrolls.
+                    // The "Role para ver mais" fade goes away at the end of the list, so the last
+                    // control only needs a small inset.
                     LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(bottom = 40.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier.fillMaxWidth().padding(end = 6.dp)
                     ) {
                         // Keyed by id so the per-control remember{} state belongs to the
@@ -5354,8 +5672,24 @@ fun ThemeSettingsDialog(
                         items(visibleConfigs, key = { it.id }) { config ->
                             val scopedKey = "theme_config_${theme.folderName}_${config.stateVariable}"
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(config.label, color = Color(0xFFB0B8C4), fontSize = 13.sp)
+                            val disabledBy = remember(config, saves) {
+                                config.disabledBy(theme.configurations) {
+                                    prefs.getString("theme_config_${theme.folderName}_${it.stateVariable}", it.defaultValue)
+                                        ?: it.defaultValue
+                                }
+                            }
+
+                            Box {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.alpha(if (disabledBy != null) 0.35f else 1f)
+                            ) {
+                                Text(
+                                    if (disabledBy == null) config.label
+                                    else "${config.label} (não se aplica com \"${disabledBy.label}\")",
+                                    color = Color(0xFFB0B8C4),
+                                    fontSize = 13.sp
+                                )
 
                                 when (config.type) {
                                     "boolean" -> {
@@ -5386,7 +5720,7 @@ fun ThemeSettingsDialog(
                                                         .clickable {
                                                             val newVal = option == "Ativado"
                                                             checked = newVal
-                                                            prefs.edit().putString(scopedKey, newVal.toString()).apply()
+                                                            save(scopedKey, newVal.toString())
                                                         }
                                                         .padding(vertical = 10.dp),
                                                     contentAlignment = Alignment.Center
@@ -5409,7 +5743,7 @@ fun ThemeSettingsDialog(
                                             value = textVal,
                                             onValueChange = { newVal ->
                                                 textVal = newVal
-                                                prefs.edit().putString(scopedKey, newVal).apply()
+                                                save(scopedKey, newVal)
                                             },
                                             keyboardOptions = KeyboardOptions(
                                                 keyboardType = if (config.type == "number") KeyboardType.Number else KeyboardType.Text
@@ -5429,7 +5763,7 @@ fun ThemeSettingsDialog(
                                             // <options> doubles as the preset swatch list for color configs.
                                             presets = config.options,
                                             onCommit = { hex ->
-                                                prefs.edit().putString(scopedKey, hex).apply()
+                                                save(scopedKey, hex)
                                             }
                                         )
                                     }
@@ -5439,7 +5773,7 @@ fun ThemeSettingsDialog(
                                             initialCsv = prefs.getString(scopedKey, config.defaultValue)
                                                 ?: config.defaultValue,
                                             onCommit = { csv ->
-                                                prefs.edit().putString(scopedKey, csv).apply()
+                                                save(scopedKey, csv)
                                             }
                                         )
                                     }
@@ -5447,46 +5781,48 @@ fun ThemeSettingsDialog(
                                         var selectedOption by remember {
                                             mutableStateOf(prefs.getString(scopedKey, config.defaultValue) ?: config.options.firstOrNull() ?: "")
                                         }
-
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(Color(0xFF13151A), RoundedCornerShape(50.dp))
-                                                .padding(4.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly
-                                        ) {
-                                            config.options.forEach { option ->
-                                                val isSelected = selectedOption == option
-                                                val backgroundColor = if (isSelected) Color(0xFF4A9EFF) else Color.Transparent
-                                                val textColor = if (isSelected) Color.White else Color(0xFFB0B8C4)
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(50.dp))
-                                                        .background(backgroundColor)
-                                                        .clickable {
-                                                            selectedOption = option
-                                                            prefs.edit().putString(scopedKey, option).apply()
-                                                        }
-                                                        .padding(vertical = 10.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = option,
-                                                        color = textColor,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                    )
-                                                }
-                                            }
+                                        // Picture buttons only when every option's preview is
+                                        // installed; one missing file keeps the text pills.
+                                        val optionImageFiles = remember(theme.folderName, config.options, config.optionImages) {
+                                            if (config.optionImages.size != config.options.size) null
+                                            else config.optionImages.map {
+                                                ThemeManager.getInstance(context).getInstalledThemeFile(theme.folderName, it)
+                                            }.takeIf { files -> files.all { it != null } }?.filterNotNull()
                                         }
+
+                                        if (optionImageFiles != null) {
+                                            ThemeImageOptionTiles(
+                                                options = config.options,
+                                                images = optionImageFiles,
+                                                selected = selectedOption,
+                                                onSelect = { option ->
+                                                    selectedOption = option
+                                                    save(scopedKey, option)
+                                                }
+                                            )
+                                        } else ThemeTextOptions(
+                                            options = config.options,
+                                            selected = selectedOption,
+                                            onSelect = { option ->
+                                                selectedOption = option
+                                                save(scopedKey, option)
+                                            }
+                                        )
                                     }
                                     // Unknown type: label only. Themes declaring a type this
                                     // app build does not know still fall back to their
                                     // <default>, which the bridge serves unchanged.
                                     else -> {}
                                 }
+                            }
+                            // Takes the taps while disabled; dragging still scrolls the list.
+                            if (disabledBy != null) Box(
+                                modifier = Modifier.matchParentSize().clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {}
+                                )
+                            )
                             }
                         }
                     }
@@ -5545,16 +5881,6 @@ fun ThemeSettingsDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFF2C3139))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Fechar", color = Color(0xFF4A9EFF), fontWeight = FontWeight.Bold)
-                    }
-                }
             }
         }
     }

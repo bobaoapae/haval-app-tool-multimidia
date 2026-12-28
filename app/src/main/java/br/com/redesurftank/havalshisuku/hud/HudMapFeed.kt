@@ -25,8 +25,10 @@ import kotlin.math.sin
  * (metres, x right, y ahead). Runs only while [setEnabled] is on; its own GPS listener.
  *
  * After the first drive with it (2026-10-19, owner: "not precise, confusing"):
- * - [lines] stay empty until every tile round the car is loaded, so the HUD keeps the arrows
- *   instead of drawing half a street map;
+ * - [lines] stay empty until every tile of the drawn window (ahead and to the sides, not all
+ *   round the car) is loaded, so the HUD keeps the arrows instead of drawing half a street map.
+ *   Once shown it stays while the window's near part ([KEEP_AHEAD_M]) is loaded: only the far,
+ *   faded end can be missing;
  * - between the 1 Hz fixes the position runs on at the fix's speed ([FRAME_MS]), so the
  *   scene glides instead of jumping ~14 m a second at 50 km/h;
  * - while moving on a mapped street the heading is that street's direction when it agrees
@@ -35,8 +37,18 @@ import kotlin.math.sin
 object HudMapFeed {
     private const val TAG = "HudMapFeed"
     private const val GPS_INTERVAL_MS = 1_000L
-    /** Tiles loaded round the car (and so required before drawing). */
+    /** Without the location permission: try again this often (see [startGps]). */
+    private const val GPS_RETRY_MS = 15_000L
+    /** Roads are gathered from the tiles this far round the car; only the drawn window must be loaded. */
     private const val LOAD_RADIUS_M = 900.0
+    /** The map is drawn from this far behind the car (OsmRoads.toLocal's own margin). */
+    private const val BEHIND_M = 60.0
+    /**
+     * A map already on screen goes only when the tiles this far ahead are missing too (owner,
+     * 2026-12-07: it vanished entering a Volta Redonda tunnel for 65 s; the row of tiles ahead
+     * was late and the whole map, 727 roads, was thrown away). Further out it is drawn faded.
+     */
+    private const val KEEP_AHEAD_M = 300.0
     /** What is kept for drawing: ahead (the HUD's far end at the far map scale) and to the sides. */
     private const val AHEAD_M = 720.0
     private const val SIDE_M = 300.0
@@ -69,17 +81,14 @@ object HudMapFeed {
     private const val PREFETCH_RADIUS_M = 8_000.0
     /**
      * While driving (owner, 2026-10-24: the map was missing on a highway out of the usual
-     * area): every [AHEAD_EVERY_M] driven, the area [AHEAD_RADIUS_M] round a point
-     * [AHEAD_POINT_M] ahead goes to the background download as one request, so the road ahead
-     * is on disk before the car gets there. Only missing tiles go out.
+     * area): the corridor [OsmRoads.aheadReachM] ahead of the car, [AHEAD_HALF_WIDTH_M] each
+     * side, goes to the background download as one request, so the road ahead is on disk before
+     * the car gets there. Only missing tiles go out. Checked every [AHEAD_CHECK_MS]: the request
+     * takes ~40 s and fails half the time, so the next one must not wait for 1.5 km of driving
+     * (2026-12-05: 62% of a road trip's distance had no map).
      */
-    private const val AHEAD_EVERY_M = 1_500.0
-    private const val AHEAD_POINT_M = 2_000.0
-    /**
-     * One request (~3x3 tiles): overpass-api.de took ~55 s for that on the 2026-10-24 drive, so
-     * a small box ahead every 1.5 km keeps up with ~100 km/h; a 4 km region (~9 requests) did not.
-     */
-    private const val AHEAD_RADIUS_M = 1_200.0
+    private const val AHEAD_CHECK_MS = 3_000L
+    private const val AHEAD_HALF_WIDTH_M = 600.0
 
     @Volatile var lines: List<LocalRoad> = emptyList()
         private set
@@ -99,9 +108,8 @@ object HudMapFeed {
     /** Since when the car has stood still (elapsed ms); 0 = moving. */
     private var stillSinceMs = 0L
     private var prefetchedThisStop = false
-    /** Where the last download ahead was asked from (NaN = none yet). */
-    private var aheadFromLat = Double.NaN
-    private var aheadFromLon = Double.NaN
+    /** When the area ahead was last checked (elapsed ms). */
+    private var aheadCheckedAtMs = 0L
 
     /**
      * Where the last drawn map put the car (the fix run on at its speed, the heading after the
@@ -237,6 +245,34 @@ object HudMapFeed {
         override fun onProviderDisabled(provider: String) {}
     }
 
+    /**
+     * GPS on, retried every [GPS_RETRY_MS] while the permission is missing (granted through
+     * Shizuku once it is up): it was tried once, so after a fresh install the map never came
+     * (owner, 2026-11-24). Feed thread.
+     */
+    private val startGps = object : Runnable {
+        @SuppressLint("MissingPermission")
+        override fun run() {
+            val t = thread ?: return
+            val lm = App.getDeviceProtectedContext().getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            try {
+                if (!br.com.redesurftank.havalshisuku.utils.LocationPermission.ensure(App.getContext(), "hud_map")) {
+                    throw SecurityException("not granted yet")
+                }
+                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { onLocation(it) }
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, listener, t.looper)
+                if (gpsRetries > 0) ClusterPersistentEventLogger.log("hud_map_gps", mapOf("state" to "on", "retries" to gpsRetries))
+                Log.w(TAG, "map on")
+            } catch (e: SecurityException) {
+                if (gpsRetries == 0) ClusterPersistentEventLogger.log("hud_map_gps", mapOf("state" to "no_permission"))
+                gpsRetries++
+                Log.w(TAG, "no location permission: ${e.message}")
+                handler?.postDelayed(this, GPS_RETRY_MS)
+            }
+        }
+    }
+    private var gpsRetries = 0
+
     /** Main thread. [changed] runs (any thread) when the lines change. */
     @SuppressLint("MissingPermission")
     fun setEnabled(enabled: Boolean, changed: () -> Unit) {
@@ -249,18 +285,13 @@ object HudMapFeed {
             val h = android.os.Handler(t.looper)
             handler = h
             h.post {
-                try {
-                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { onLocation(it) }
-                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, listener, t.looper)
-                    Log.w(TAG, "map on")
-                } catch (e: SecurityException) {
-                    Log.w(TAG, "no location permission: ${e.message}")
-                }
+                startGps.run()
                 h.postDelayed(frame, FRAME_MS)
             }
         } else {
             runCatching { lm.removeUpdates(listener) }
             handler?.removeCallbacksAndMessages(null)
+            gpsRetries = 0
             handler = null
             thread?.quitSafely()
             thread = null
@@ -316,16 +347,24 @@ object HudMapFeed {
             prefetchedThisStop = true
             OsmRoadStore.prefetch(lat, lon, PREFETCH_RADIUS_M)
         }
-        if (moving() && demo == null) prefetchAhead()
-        val near = OsmRoadStore.roadsNear(if (dr) drLat else lat, if (dr) drLon else lon, LOAD_RADIUS_M) { handler?.post { rebuild() } }
+        val driving = moving() && demo == null
+        OsmRoadStore.setDriving(driving)
+        if (driving) prefetchAhead(now)
+        val cLat = if (dr) drLat else lat
+        val cLon = if (dr) drLon else lon
+        val window = OsmRoads.windowTiles(cLat, cLon, bearing, AHEAD_M, SIDE_M, BEHIND_M)
+        val keep = OsmRoads.windowTiles(cLat, cLon, bearing, KEEP_AHEAD_M, SIDE_M, BEHIND_M)
+        val near = OsmRoadStore.roadsNear(cLat, cLon, LOAD_RADIUS_M, window, keep) { handler?.post { rebuild() } }
         val share = if (near.total > 0) near.loaded.toFloat() / near.total else 0f
         val progressChanged = share != progress
         progress = share
-        if (near.complete != ready) {
-            ready = near.complete
-            ClusterPersistentEventLogger.log("hud_map_ready", mapOf("ready" to ready, "roads" to near.roads.size))
+        // A map on screen stays while its near part is loaded; a new one needs the whole window.
+        val show = near.complete || (lines.isNotEmpty() && near.nearComplete)
+        if (show != ready) {
+            ready = show
+            ClusterPersistentEventLogger.log("hud_map_ready", mapOf("ready" to ready, "roads" to near.roads.size, "whole" to near.complete))
         }
-        if (!near.complete) {
+        if (!show) {
             // Part of the area is missing: a note on the HUD, not half a street map.
             val changed = lines.isNotEmpty() || !pending || progressChanged
             lines = emptyList()
@@ -381,20 +420,11 @@ object HudMapFeed {
         onChange?.invoke()
     }
 
-    /** The background download of the area ahead, every [AHEAD_EVERY_M] driven. */
-    private fun prefetchAhead() {
-        if (!aheadFromLat.isNaN()) {
-            val dn = (lat - aheadFromLat) * 110_540.0
-            val de = (lon - aheadFromLon) * 111_320.0 * cos(Math.toRadians(lat))
-            if (dn * dn + de * de < AHEAD_EVERY_M * AHEAD_EVERY_M) return
-        }
-        val rad = Math.toRadians(bearing)
-        val aLat = lat + AHEAD_POINT_M * cos(rad) / 110_540.0
-        val aLon = lon + AHEAD_POINT_M * sin(rad) / (111_320.0 * cos(Math.toRadians(lat)))
-        // Busy with an earlier region: ask again on the next fix.
-        if (OsmRoadStore.prefetch(aLat, aLon, AHEAD_RADIUS_M, oneBox = true)) {
-            aheadFromLat = lat
-            aheadFromLon = lon
-        }
+    /** The background download of the corridor ahead, checked every [AHEAD_CHECK_MS]. */
+    private fun prefetchAhead(now: Long) {
+        if (now - aheadCheckedAtMs < AHEAD_CHECK_MS) return
+        aheadCheckedAtMs = now
+        val reach = OsmRoads.aheadReachM(maxOf(speedMps, carSpeedMps))
+        OsmRoadStore.prefetchTiles(OsmRoads.corridorTiles(lat, lon, bearing, 0.0, reach, AHEAD_HALF_WIDTH_M))
     }
 }

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>R&amp;R</title>
+    <link rel="stylesheet" href="./../G20/assets/fonts.css">
+    <link rel="stylesheet" href="./assets/fonts.css">
+    <link rel="stylesheet" href="./assets/mist.css">
+    <link rel="stylesheet" href="./src/rr.css">
+    <link rel="stylesheet" href="./src/rr-menu.css">
+    <link rel="stylesheet" href="./src/rr-route.css">
+    <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
+</head>
+<body>
+    <main id="g20" data-theme="RR" aria-label="R&amp;R, painel de instrumentos">
+        <div class="c-sky c-sky-left" aria-hidden="true"></div>
+        <div class="c-sky c-sky-right" aria-hidden="true"></div>
+        <div class="c-horizon is-low" aria-hidden="true"></div>
+        <div class="c-horizon is-high" aria-hidden="true"></div>
+        <canvas id="c-stars" width="1920" height="340" aria-hidden="true"></canvas>
+        <div id="g20-gauges"></div>
+        <div id="c-top">
+            <time id="g20-clock">--</time>
+            <span id="c-gears" aria-hidden="true"><b>P</b><b>R</b><b>N</b><b>D</b></span>
+            <span id="g20-outside">--</span>
+        </div>
+        <span id="g20-gear" hidden>--</span>
+        <section class="c-orb" aria-label="Velocidade">
+            <div class="c-glass" id="c-glass" aria-hidden="true"></div>
+            <strong id="g20-speed">--</strong><span>KM/H</span>
+        </section>
+        <div id="g20-tbt" aria-label="Navegação"></div>
+        <section id="g20-menu" aria-label="Menu" hidden></section>
+        <div class="c-shade" aria-hidden="true"></div>
+        <svg class="c-notch" width="1920" height="720" viewBox="0 0 1920 720" aria-hidden="true"><path d="M58 720C80 720 82 655 118 655H522C558 655 560 720 582 720"/><path d="M828 720C850 720 852 662 888 662H1032C1068 662 1070 720 1092 720"/><path d="M1338 720C1360 720 1362 655 1398 655H1802C1838 655 1840 720 1862 720"/></svg>
+        <div class="c-level c-level-fuel">
+            <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 24V4Q2 2 4 2H11Q13 2 13 4V24M0 24H15M5 6H10V11H5ZM13 13H15Q17 13 17 15V19Q17 21 18.5 21T20 19V9L16 5"/></svg>
+            <b id="g20-fuel">--</b><i><u id="c-fuel-bar"></u></i><span><em id="g20-fuel-range">--</em> km</span>
+        </div>
+        <div class="c-foot"><span id="g20-mode">--</span><span class="c-odometer"><em id="g20-odometer">--</em> km</span><span id="g20-propulsion">--</span></div>
+        <div class="c-level c-level-battery">
+            <svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M12 2L3 15H10L8 24L17 11H10Z"/></svg>
+            <b id="g20-battery">--</b><i><u id="c-battery-bar"></u></i><span><em id="g20-battery-range">--</em> km</span>
+        </div>
+    </main>
+    <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/rr-route.js" defer></script>
+    <script src="./src/rr-stars.js" defer></script>
+    <script src="./assets/light.js" defer></script>
+    <script src="./src/rr-light.js" defer></script>
+    <script src="./src/rr-gauges.js" defer></script>
+    <script src="./src/rr-colors.js" defer></script>
+    <script src="./src/rr-menu.js" defer></script>
+    <script src="./../G20/src/g20.js" defer></script>
+    <script src="./src/rr.js" defer></script>
+    <script src="./src/rr-wall.js" defer></script>
+    <script src="./src/rr-demo.js" defer></script>
+    <script src="./../G20/src/g20-demo.js" defer></script>
+</body>
+</html>

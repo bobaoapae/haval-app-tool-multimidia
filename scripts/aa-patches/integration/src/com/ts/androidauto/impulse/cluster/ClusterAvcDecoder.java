@@ -4,6 +4,7 @@ import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.util.Log;
 import android.view.Surface;
 import br.com.redesurftank.havalshisuku.api.AaClusterProtocol;
 import impulse.cluster.prototype.ClusterFramePump;
@@ -21,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * This adapter is compile/assembly checked, not hardware/phone validated.
  */
 public final class ClusterAvcDecoder implements ClusterFramePump.Decoder {
+    private static final String TAG = "ImpulseAaCluster";
     public interface Events {
         void firstFrameRendered(long presentationTimeUs);
         void failed(Throwable failure);
@@ -134,13 +136,11 @@ public final class ClusterAvcDecoder implements ClusterFramePump.Decoder {
     @Override public void close() throws Exception {
         if (!closing.compareAndSet(false, true)) return;
         available.offer(-1);
+        Throwable stopProblem = null;
         Throwable problem = null;
         if (codec != null) {
-            try { codec.stop(); } catch (Throwable stopped) { problem = stopped; }
-            try { codec.release(); } catch (Throwable released) {
-                if (problem == null) problem = released;
-                else if (problem != released) problem.addSuppressed(released);
-            }
+            try { codec.stop(); } catch (Throwable stopped) { stopProblem = stopped; }
+            try { codec.release(); } catch (Throwable released) { problem = released; }
         }
         callbacks.quitSafely();
         if (Thread.currentThread() != callbacks) {
@@ -148,7 +148,15 @@ public final class ClusterAvcDecoder implements ClusterFramePump.Decoder {
             if (callbacks.isAlive() && problem == null) problem = new IllegalStateException("Codec callback thread did not stop");
         }
         available.clear();
-        if (problem instanceof Exception) throw (Exception) problem;
-        if (problem != null) throw (Error) problem;
+        if (problem != null) {
+            if (stopProblem != null && stopProblem != problem) problem.addSuppressed(stopProblem);
+            if (problem instanceof Exception) throw (Exception) problem;
+            throw (Error) problem;
+        }
+        // stop() fails when the codec already errored because the host's Surface
+        // died (car 2026-12-04: queueBuffer -32, then stop threw). release()
+        // returned and the callback thread stopped, so no codec is left running:
+        // the close is settled and the CLUSTER slot may be reused.
+        if (stopProblem != null) Log.w(TAG, "CLUSTER codec stop failed; release completed", stopProblem);
     }
 }

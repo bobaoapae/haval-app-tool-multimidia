@@ -98,6 +98,46 @@ public class TelnetClientWrapper {
     }
 
 
+    /**
+     * Runs [command] and returns its output lines, read until [marker] arrives as a line of its
+     * own. Unlike [executeCommand], the login prompt telnetd sends on connect does not end the
+     * read early (that returned "" before the command ran). The marker is matched as a whole
+     * line because telnet echoes the command line, which also contains it.
+     */
+    public String executeUntilMarker(String command, String marker, long timeoutMs)
+            throws IOException, InterruptedException {
+        if (telnetClient == null) {
+            throw new IllegalStateException("Connection not established");
+        }
+        // Typed as A""A_..: the shell prints the marker, while the echoed (possibly wrapped)
+        // command line can never be exactly it.
+        String typedMarker = marker.charAt(0) + "\"\"" + marker.substring(1);
+        out.write((command + "; echo " + typedMarker + "\r\n").getBytes());
+        out.flush();
+
+        byte[] bufferBytes = new byte[1024];
+        StringBuilder buffer = new StringBuilder();
+        StringBuilder output = new StringBuilder();
+        long startTime = System.currentTimeMillis();
+        while (System.currentTimeMillis() - startTime < timeoutMs) {
+            if (in.available() > 0) {
+                int bytesRead = in.read(bufferBytes);
+                if (bytesRead == -1) break;
+                buffer.append(new String(bufferBytes, 0, bytesRead));
+                int newlineIndex;
+                while ((newlineIndex = buffer.indexOf("\n")) != -1) {
+                    String line = stripAnsi(buffer.substring(0, newlineIndex)).trim();
+                    buffer.delete(0, newlineIndex + 1);
+                    if (line.equals(marker)) return output.toString().trim();
+                    output.append(line).append("\n");
+                }
+            } else {
+                Thread.sleep(10);
+            }
+        }
+        throw new IOException("Timeout waiting for " + marker + ". Output: " + output + buffer);
+    }
+
     public void disconnect() throws IOException {
         if (telnetClient != null) {
             telnetClient.disconnect();

@@ -1,2 +1,4 @@
 # Shell scripts run on the head unit; a CRLF checkout (core.autocrlf on Windows) breaks sh.
 *.sh text eol=lf
+app/src/main/assets/carplay_cluster/SHA256SUMS text eol=lf
+*.so binary

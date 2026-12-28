@@ -1,5 +1,6 @@
 package br.com.redesurftank.havalshisuku.ui.components
 
+import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.models.DisplayAppConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -87,7 +88,14 @@ class BottomBarUIProjectionConfigTest {
                 config("com.android.settings", "Configurações")
             )
 
-        val merged = mergeBottomBarProjectionConfigs(savedConfigs, predefinedConfigs)
+        // Classic bar: Moderna (now the default) drops projection apps from the dock instead.
+        val previousVersion = BottomBarState.barVersion
+        BottomBarState.barVersion = BottomBarState.BarVersion.OLD.key
+        val merged = try {
+            mergeBottomBarProjectionConfigs(savedConfigs, predefinedConfigs)
+        } finally {
+            BottomBarState.barVersion = previousVersion
+        }
 
         assertEquals(
             listOf("com.example.music", "com.ts.androidauto.app", "com.ts.carplay.app"),

@@ -50,6 +50,7 @@ The fake preference-key enum is checked against the production Kotlin enum.
 - A disabled D3 cannot return on display add/change/re-add
 - Enabled missing/cancelled displays still recover
 - One car-data listener targets only the current projector instances
+- Each engine state reaches `MainScreenGate` (the projection maps) once
 - Existing normal-D1 and stealth-mode behavior stays intact
 
 `test_virtual_cluster.py` also contains **source-wiring assertions**, explicitly

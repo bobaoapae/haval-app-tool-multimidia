@@ -41,6 +41,7 @@ caminhos e grava `d1_bg_ready` / `d1_bg_not_ready` / `native_masks_hold` no clus
 ## Eventos Relevantes
 
 - `CAR_BASIC_ENGINE_STATE` desliga ou religa visibilidade dos projectors.
+- Ao religar, `CarStartHold` mantém D1 e D3 escondidos por 3 s, para a animação de partida do carro terminar.
 - `DISPLAY_3_APP_STATE_CHANGED` e `DISPLAY_1_APP_STATE_CHANGED` alteram visibilidade e sync.
 - `CLUSTER_CARD_CHANGED` sincroniza card atual e apps no display.
 - Listener de `ClusterBackgroundSync` re-executa `updateNativeMaskViews` quando o D1 fica ready.

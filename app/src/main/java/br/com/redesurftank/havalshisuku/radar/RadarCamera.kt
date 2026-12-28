@@ -7,8 +7,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * One fixed speed camera. [bearing] is the direction of travel it enforces (degrees, 0 = north,
- * clockwise); null when unknown or when it enforces both ways, so only the car's heading decides.
+ * One fixed speed camera. [bearing] retains the source azimuth (degrees, 0 = north,
+ * clockwise). [directionBasis] identifies its meaning for travel and road association.
  * [limitKmh] is null when the source has no usable limit.
  */
 data class RadarCamera(
@@ -16,8 +16,51 @@ data class RadarCamera(
     val lon: Double,
     val limitKmh: Int?,
     val bearing: Float?,
-    val source: Source
+    val source: Source,
+    val bidirectional: Boolean = false,
+    val kind: Int? = null,
+    val directionBasis: DirectionBasis = DirectionBasis.LEGACY,
+    /** Unmerged source observations; source caches remain independent. */
+    val origins: List<Observation> = emptyList()
 ) {
+    enum class DirectionBasis { LEGACY, TRAFFIC, ANTT_INFERRED, OSM_ORIENTATION, OSM_WAY_ORIENTATION, UNKNOWN }
+
+    data class Observation(
+        val lat: Double,
+        val lon: Double,
+        val limitKmh: Int?,
+        val bearing: Float?,
+        val source: Source,
+        val bidirectional: Boolean,
+        val kind: Int?,
+        val directionBasis: DirectionBasis
+    ) {
+        fun camera() = RadarCamera(lat, lon, limitKmh, bearing, source, bidirectional, kind, directionBasis)
+    }
+
+    val effectiveDirectionBasis: DirectionBasis
+        get() = if (directionBasis != DirectionBasis.LEGACY) directionBasis else when (source) {
+            Source.OSM -> DirectionBasis.OSM_ORIENTATION
+            Source.ANTT -> DirectionBasis.ANTT_INFERRED
+        }
+
+    /**
+     * An orientation alone cannot rule out an approach from either direction. OSM's
+     * `direction=forward|backward` can: on a node of the way it names the traffic the camera
+     * applies to, relative to the way (port to v10, 2026-12-03: as an axis only, OSM-only
+     * cameras on two-way roads would alert the opposite way too).
+     */
+    val enforcedBearing: Float?
+        get() = bearing.takeIf {
+            effectiveDirectionBasis == DirectionBasis.TRAFFIC || effectiveDirectionBasis == DirectionBasis.ANTT_INFERRED ||
+                effectiveDirectionBasis == DirectionBasis.OSM_WAY_ORIENTATION
+        }
+
+    val observations: List<Observation>
+        get() = origins.ifEmpty {
+            listOf(Observation(lat, lon, limitKmh, bearing, source, bidirectional, kind, directionBasis))
+        }
+
     enum class Source(val code: String) {
         /** OpenStreetMap `highway=speed_camera` (ODbL). */
         OSM("o"),

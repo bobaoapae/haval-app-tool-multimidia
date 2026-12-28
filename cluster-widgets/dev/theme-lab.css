@@ -420,3 +420,11 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+.signal-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:12px}
+.signal-form label{display:grid;gap:5px}
+.signal-form input,.signal-form select{
+  min-height:34px;padding:4px 8px;color:inherit;background:#0b1522;border:1px solid #42516a;border-radius:5px
+}
+.signal-form input{width:min(27vw, 340px)}
+.signal-form output{flex-basis:100%;min-height:1.2em}

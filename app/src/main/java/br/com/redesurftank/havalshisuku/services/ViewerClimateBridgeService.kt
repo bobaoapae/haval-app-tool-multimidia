@@ -12,6 +12,7 @@ import android.os.Messenger
 import android.util.Log
 import br.com.redesurftank.havalshisuku.api.ImpulseApiCallers
 import br.com.redesurftank.havalshisuku.managers.HvacPanelSuppressor
+import br.com.redesurftank.havalshisuku.managers.HvacSuppressionPolicy
 import br.com.redesurftank.havalshisuku.managers.ViewerPresence
 import br.com.redesurftank.havalshisuku.managers.ViewerPresencePolicy
 
@@ -45,30 +46,51 @@ class ViewerClimateBridgeService : Service() {
         /** Client -> Impulse: drop it. Normal shutdown; death of [KEY_TOKEN] does the same. */
         const val MSG_RELEASE_CLIMATE_CONTROL = 2
 
+        /**
+         * Client -> Impulse: let the car's own A/C app run for a minute, even under the user's "hide
+         * the A/C screen" option (the viewer's OEM button). `EXTRA_CALLER` required; no token, no
+         * lease change - the client releases its own lease separately.
+         */
+        const val MSG_OPEN_OEM_CLIMATE = 5
+
         /** Binder the client owns. Impulse links to its death and releases the lease when it dies. */
         const val KEY_TOKEN = "token"
 
         /**
          * Impulse -> client: whether the OEM A/C app is actually being held disabled right now
-         * (`arg1` 1/0). Sent in reply to a request and whenever the state changes afterwards — the
-         * user can switch the feature off while the viewer is bound. A viewer that assumed its
+         * (`arg1` 1/0). Sent in reply to a request and whenever the state changes afterwards. A
+         * viewer that assumed its
          * request was granted would show its popup on top of the car's own.
          */
         const val MSG_CLIMATE_CONTROL_STATE = 3
+
+        /** Impulse -> client: a fan button was tapped; open (or close) the client's A/C panel. */
+        const val MSG_SHOW_PANEL = 4
+
+        /** Client's take request: true when it answers [MSG_SHOW_PANEL]. */
+        const val KEY_SHOW_PANEL = "showPanel"
+
+        /** The lease holder, while it can open a panel on request. Main thread writes. */
+        @Volatile
+        private var panelTarget: Messenger? = null
+
+        /**
+         * Asks the lease holder for its A/C panel. False when nobody holds the lease or the
+         * holder predates [MSG_SHOW_PANEL]: the caller then keeps its own menu.
+         */
+        fun hasPanel(): Boolean = panelTarget != null
+
+        fun requestPanel(): Boolean {
+            val target = panelTarget ?: return false
+            return runCatching { target.send(Message.obtain(null, MSG_SHOW_PANEL)) }
+                .onFailure { Log.w(TAG, "Could not ask the viewer for its A/C panel", it) }
+                .isSuccess
+        }
     }
 
     private var clientToken: IBinder? = null
     private var client: Messenger? = null
     private var unsubscribe: (() -> Unit)? = null
-
-    /**
-     * A client whose request was verified but refused because the user had not enabled the
-     * hand-off. A viewer asks once, when it binds, so without this the setting could be switched on
-     * and nothing would happen until the viewer was restarted — which is exactly what was measured
-     * on the car 2026-09-23.
-     */
-    private var pendingToken: IBinder? = null
-    private var unsubscribeFeature: (() -> Unit)? = null
 
     private val deathRecipient = IBinder.DeathRecipient {
         Log.w(TAG, "Viewer died while holding the climate lease; restoring the OEM A/C app")
@@ -89,9 +111,6 @@ class ViewerClimateBridgeService : Service() {
 
     override fun onDestroy() {
         releaseLease("service_destroyed")
-        unsubscribeFeature?.invoke()
-        unsubscribeFeature = null
-        pendingToken = null
         super.onDestroy()
     }
 
@@ -99,36 +118,10 @@ class ViewerClimateBridgeService : Service() {
         when (message.what) {
             MSG_TAKE_CLIMATE_CONTROL -> takeLease(message)
             MSG_RELEASE_CLIMATE_CONTROL -> releaseLease("client_request")
+            MSG_OPEN_OEM_CLIMATE -> openOemWindow(message)
             else -> return false
         }
         return true
-    }
-
-    /**
-     * Grants a lease that was only refused because the feature was off, the moment the user turns
-     * it on. The client is still bound and still alive — it asked once and is waiting.
-     */
-    private fun watchFeatureToggle() {
-        if (unsubscribeFeature != null) return
-        unsubscribeFeature = HvacPanelSuppressor.addFeatureListener { enabled ->
-            val token = pendingToken
-            if (!enabled || token == null) return@addFeatureListener
-            if (!ViewerPresence.supports(ViewerPresencePolicy.API_CLIMATE_HANDOFF)) {
-                return@addFeatureListener
-            }
-            pendingToken = null
-            clientToken = token
-            runCatching { token.linkToDeath(deathRecipient, 0) }
-                .onFailure {
-                    Log.w(TAG, "Waiting viewer had already died; not taking the lease", it)
-                    clientToken = null
-                    return@addFeatureListener
-                }
-            Log.w(TAG, "Climate lease granted after the user enabled the hand-off")
-            unsubscribe?.invoke()
-            unsubscribe = HvacPanelSuppressor.addListener { active -> reportState(active) }
-            HvacPanelSuppressor.acquire(HOLDER)
-        }
     }
 
     private fun reportState(active: Boolean) {
@@ -152,7 +145,7 @@ class ViewerClimateBridgeService : Service() {
             reportState(false)
             return
         }
-        // Same gate the settings screen uses, so a viewer that predates the hand-off - or one
+        // Declared-API + signer gate, so a viewer that predates the hand-off - or one
         // signed by a key we do not accept - cannot take the OEM A/C app away.
         if (!ViewerPresence.supports(
                 br.com.redesurftank.havalshisuku.managers.ViewerPresencePolicy.API_CLIMATE_HANDOFF
@@ -162,14 +155,8 @@ class ViewerClimateBridgeService : Service() {
             reportState(false)
             return
         }
-        if (!HvacPanelSuppressor.isFeatureEnabled()) {
-            Log.w(TAG, "Climate lease refused for now: the user has not enabled the hand-off")
-            // Remember the request so switching the setting on takes effect immediately.
-            pendingToken = data.getBinder(KEY_TOKEN)
-            watchFeatureToggle()
-            reportState(false)
-            return
-        }
+        // No separate user toggle since 2026-11-27 (owner): a viewer that declares the hand-off
+        // and asks for the lease is the opt-in. Impulse Home configures it through this API.
 
         val token = data.getBinder(KEY_TOKEN)
         if (token == null) {
@@ -190,13 +177,27 @@ class ViewerClimateBridgeService : Service() {
                 return
             }
 
-        pendingToken = null
+        if (data.getBoolean(KEY_SHOW_PANEL, false)) panelTarget = client
+
         Log.w(TAG, "Climate lease granted to $pkg")
-        // Follow the real suppression state from here on: the user can switch the feature off
-        // while the viewer is bound, and the viewer has to stop showing its own popup then.
+        // Follow the real suppression state from here on, so the viewer learns of any change.
         unsubscribe?.invoke()
         unsubscribe = HvacPanelSuppressor.addListener { active -> reportState(active) }
         HvacPanelSuppressor.acquire(HOLDER)
+    }
+
+    private fun openOemWindow(message: Message) {
+        val caller = message.data?.getParcelable<PendingIntent>(ImpulseApiCallers.EXTRA_CALLER)
+        val pkg = caller?.creatorPackage
+        if (pkg == null || pkg != ViewerPresence.VIEWER_PACKAGE) {
+            Log.w(TAG, "OEM window refused: caller is '$pkg'")
+            return
+        }
+        if (!ViewerPresence.supports(ViewerPresencePolicy.API_CLIMATE_HANDOFF)) {
+            Log.w(TAG, "OEM window refused: ${ViewerPresence.status()}")
+            return
+        }
+        HvacPanelSuppressor.openOemWindow(HvacSuppressionPolicy.OEM_WINDOW_MS)
     }
 
     private fun releaseLease(reason: String) {
@@ -207,6 +208,7 @@ class ViewerClimateBridgeService : Service() {
         }
         unsubscribe?.invoke()
         unsubscribe = null
+        panelTarget = null
         HvacPanelSuppressor.release(HOLDER)
         Log.w(TAG, "Climate lease released ($reason)")
         // A viewer that asked to release is still alive and wants to know it may stop assuming it

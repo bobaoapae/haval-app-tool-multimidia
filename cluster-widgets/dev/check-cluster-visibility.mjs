@@ -47,7 +47,7 @@ function environment(theme) {
     if (theme === 'default') {
         helpers += source.slice(source.indexOf('function isProjectionInDashActive()'), source.indexOf("subscribe('warningActive'"));
     } else {
-        helpers += block(source, 'updateAppDimensions');
+        helpers += `${block(source, 'getBarInsets')}\n${block(source, 'updateAppDimensions')}`;
     }
     const control = source.match(/^window\.control = function \(key, value\) \{[^]*?^\};/m)?.[0];
     const subscription = source.match(/^subscribe\('clusterEnabled', render\);/m)?.[0];
@@ -109,7 +109,7 @@ assert.match(css, /html\.cluster-disabled\s*\{[^}]*opacity:\s*0\s*!important/);
 assert.match(css, /html\.cluster-disabled\s*\{[^}]*pointer-events:\s*none\s*!important/);
 assert.match(css, /html\.cluster-disabled,\s*html\.cluster-disabled body\s*\{\s*background:\s*transparent\s*!important/);
 assert.doesNotMatch(css, /\b(?:display|width|height|position|transform|transition|animation)\s*:/);
-for (const theme of ['default', 'minimalist', 'ApexGT']) {
+for (const theme of ['default', 'minimalist', 'ApexGT', 'G20', 'VectorGT', 'RR']) {
     assert.match(read(`../source/v1.0/${theme}/index.html`), /href="(?:\.\/)?\.\.\/shared\/runtime\/clusterVisibility\.css"/);
 }
 for (const theme of ['default', 'minimalist']) {
@@ -117,7 +117,7 @@ for (const theme of ['default', 'minimalist']) {
         'obsolete partial hiding must not alter layout while the page is disabled');
 }
 
-for (const [source, folder, main] of [['default', 'Default', 'index.html'], ['minimalist', 'minimalist', 'app.html'], ['ApexGT', 'ApexGT', 'app.html']]) {
+for (const [source, folder, main] of [['default', 'Default', 'index.html'], ['minimalist', 'minimalist', 'app.html'], ['ApexGT', 'ApexGT', 'app.html'], ['G20', 'G20', 'app.html'], ['VectorGT', 'VectorGT', 'app.html'], ['RR', 'RR', 'app.html']]) {
     const html = read(`../Themes/v1.0/${folder}/${main}`);
     const manifest = read(`../source/v1.0/${source}/theme.xml`);
     assert.equal(read(`../Themes/v1.0/${folder}/theme.xml`), manifest, `${folder}: OTA manifest matches source`);
@@ -128,6 +128,8 @@ for (const [source, folder, main] of [['default', 'Default', 'index.html'], ['mi
     assert.doesNotMatch(html, /(?:src|href)=["']?(?:\.\/)?\.\.\/shared\//, 'shared code must be inlined in OTA');
     if (source === 'ApexGT') {
         assert.match(html, /window\.ApexShared\.applyClusterVisibility\(value\)/);
+    } else if (source === 'G20' || source === 'VectorGT' || source === 'RR') {
+        assert.match(html, /shared\.applyClusterVisibility\(value\)/);
     } else {
         // Parcel inlines the tiny helper into render. Execute that emitted
         // statement as well, preserving its compiled strict-boolean condition.

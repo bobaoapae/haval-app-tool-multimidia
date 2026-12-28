@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'src/apex-tbt.js'), 'utf8');
 
-function create(shared) {
+function create(shared, android) {
     const children = [];
     const node = { appendChild(child) { children.push(child); child.parentNode = node; }, removeChild(child) { children.splice(children.indexOf(child), 1); } };
-    const window = { ApexShared: shared };
+    const window = { ApexShared: shared, Android: android };
     vm.runInContext(source, vm.createContext({ window }), { filename: 'apex-tbt.js' });
     return { tbt: window.ApexTbt.create({ root: node }), children };
 }
@@ -61,6 +61,18 @@ test('cleanup removes the card and ignores later pushes', () => {
     e.tbt.update('app.navigation.directions', '{"active":true}');
     assert.equal(e.children.length, 0);
     assert.equal(shared.calls.update.length, 0);
+});
+
+test('mounts nothing when Impulse draws the card itself', () => {
+    const shared = fakeShared();
+    shared.hostOwnsTurnByTurn = (android) => !!android && android.owner === 'host';
+    const e = create(shared, { owner: 'host' });
+    assert.equal(e.children.length, 0);
+    assert.deepEqual([...e.tbt.keys], []);
+    e.tbt.update('app.navigation.directions', '{"active":true}');
+    assert.equal(shared.calls.update.length, 0);
+    const own = create(shared, { owner: 'theme' });
+    assert.equal(own.children.length, 1, 'older host / theme owner: the theme keeps its card');
 });
 
 test('without the shared runtime it stays inert', () => {

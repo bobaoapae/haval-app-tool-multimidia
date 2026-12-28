@@ -46,7 +46,7 @@ class RadarRoadsTest {
     @Test
     fun `two-way road takes the camera's own direction, else both ways`() {
         val road = RoadSnippet(0, doubleArrayOf(-22.9010, -22.8990), doubleArrayOf(-43.1, -43.1))
-        val south = RadarCamera(-22.9, -43.1, 60, 180f, RadarCamera.Source.OSM)
+        val south = RadarCamera(-22.9, -43.1, 60, 180f, RadarCamera.Source.ANTT)
         val none = RadarCamera(-22.9, -43.1, 60, null, RadarCamera.Source.OSM)
         val tied = RadarRoads.tie(listOf(south, none), listOf(road))
         assertEquals(-1, tied[0]!!.allowed)

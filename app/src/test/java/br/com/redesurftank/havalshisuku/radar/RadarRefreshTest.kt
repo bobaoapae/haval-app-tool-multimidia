@@ -6,7 +6,9 @@ import java.io.IOException
 
 class RadarRefreshTest {
     private val day = RadarRefresh.DAY_MS
-    private val camera = RadarCamera(-22.0, -43.0, 60, null, RadarCamera.Source.OSM)
+    private val checkInterval = RadarRefresh.BASE_CHECK_INTERVAL_MS
+    private val camera = RadarCamera(-22.0, -43.0, 60, null, RadarCamera.Source.OSM,
+        directionBasis = RadarCamera.DirectionBasis.OSM_ORIENTATION)
     private val added = camera.copy(lat = -23.0)
     private val road = RoadSnippet(0, doubleArrayOf(-22.001, -21.999), doubleArrayOf(-43.0, -43.0))
     private val resource = RadarSources.AnttResource("same-id", "https://example.test/radars.csv", "2026-10-20")
@@ -78,8 +80,18 @@ class RadarRefreshTest {
         fun oldRoads(days: Int) { roadTimestamp = now - days * day; state.roadsSuccess = roadTimestamp }
     }
 
+    @Test fun `legacy OSM cache without a direction basis is fetched again once`() {
+        val f = Fixture()
+        f.osmCache = listOf(camera.copy(directionBasis = RadarCamera.DirectionBasis.LEGACY))
+        assertTrue(f.runner().needed(f.state))
+        assertTrue(f.run().ok)
+        assertEquals(1, f.osmCalls)
+        // The fresh download carries its basis: not due again until the interval.
+        assertTrue(!f.runner().needed(f.state))
+    }
+
     @Test fun `same ANTT id with changed date downloads`() {
-        val f = Fixture(); f.state.anttChecked -= day
+        val f = Fixture(); f.state.anttChecked -= checkInterval
         f.metadata = resource.copy(modified = "2026-10-21")
         assertTrue(f.run().ok)
         assertEquals(1, f.anttCalls)
@@ -87,13 +99,13 @@ class RadarRefreshTest {
     }
 
     @Test fun `same ANTT id with changed URL downloads`() {
-        val f = Fixture(); f.state.anttChecked -= day
+        val f = Fixture(); f.state.anttChecked -= checkInterval
         f.metadata = resource.copy(url = "https://example.test/revised.csv")
         f.run(); assertEquals(1, f.anttCalls)
     }
 
     @Test fun `unchanged ANTT metadata does not reset CSV age`() {
-        val f = Fixture(); f.state.anttChecked -= day; f.state.anttDownloaded -= 6 * day
+        val f = Fixture(); f.state.anttChecked -= checkInterval; f.state.anttDownloaded -= 6 * day
         val downloaded = f.state.anttDownloaded
         assertTrue(f.run().ok)
         assertEquals(0, f.anttCalls)
@@ -102,12 +114,12 @@ class RadarRefreshTest {
     }
 
     @Test fun `unchanged metadata revalidates CSV at seven days`() {
-        val f = Fixture(); f.state.anttChecked -= day; f.state.anttDownloaded -= 7 * day
+        val f = Fixture(); f.state.anttChecked -= checkInterval; f.state.anttDownloaded -= 7 * day
         f.run(); assertEquals(1, f.anttCalls); assertEquals(f.now, f.persisted.anttDownloaded)
     }
 
     @Test fun `failed ANTT after OSM success retries only ANTT`() {
-        val f = Fixture(); f.state.osmSuccess -= day; f.state.anttChecked -= day; f.metadataError = true
+        val f = Fixture(); f.state.osmSuccess -= checkInterval; f.state.anttChecked -= checkInterval; f.metadataError = true
         val oldCheck = f.state.anttChecked
         val first = f.run()
         assertFalse(first.ok); assertEquals(RadarRefresh.Outcome.UPDATED, first.osm)
@@ -119,7 +131,7 @@ class RadarRefreshTest {
     }
 
     @Test fun `failed roads retry does not refetch successful camera sources`() {
-        val f = Fixture(); f.state.osmSuccess -= day; f.state.anttChecked -= day
+        val f = Fixture(); f.state.osmSuccess -= checkInterval; f.state.anttChecked -= checkInterval
         f.oldRoads(30); f.roadsResult = RadarDownloader.Result(null, "Overpass busy")
         assertFalse(f.run().ok)
         f.now += 5 * 60_000; f.roadsResult = good(listOf(road))
@@ -129,7 +141,7 @@ class RadarRefreshTest {
 
     @Test fun `source write failure preserves cache and allows other sources`() {
         val f = Fixture(); f.failWrite = RadarCamera.Source.OSM
-        f.osmResult = good(listOf(added)); f.state.osmSuccess -= day; f.state.anttChecked -= day
+        f.osmResult = good(listOf(added)); f.state.osmSuccess -= checkInterval; f.state.anttChecked -= checkInterval
         f.metadata = resource.copy(modified = "new")
         val oldOsm = f.state.osmSuccess
         assertFalse(f.run().ok)
@@ -138,7 +150,7 @@ class RadarRefreshTest {
     }
 
     @Test fun `ANTT failed write does not commit metadata or clocks`() {
-        val f = Fixture(); f.state.anttChecked -= day
+        val f = Fixture(); f.state.anttChecked -= checkInterval
         val old = f.state.copy()
         f.failWrite = RadarCamera.Source.ANTT; f.metadata = resource.copy(modified = "new")
         assertFalse(f.run().ok)
@@ -149,7 +161,7 @@ class RadarRefreshTest {
     }
 
     @Test fun `download failure preserves cache and version`() {
-        val f = Fixture(); f.state.anttChecked -= day; f.metadata = resource.copy(modified = "new")
+        val f = Fixture(); f.state.anttChecked -= checkInterval; f.metadata = resource.copy(modified = "new")
         f.anttResult = RadarDownloader.Result(null, "invalid CSV")
         assertFalse(f.run().ok)
         assertEquals(RadarRefresh.resourceKey(resource), f.state.anttResource)
@@ -157,7 +169,7 @@ class RadarRefreshTest {
     }
 
     @Test fun `fetch exception does not suppress next source`() {
-        val f = Fixture(); f.state.osmSuccess -= day; f.state.anttChecked -= day; f.osmThrows = true
+        val f = Fixture(); f.state.osmSuccess -= checkInterval; f.state.anttChecked -= checkInterval; f.osmThrows = true
         val result = f.run()
         assertFalse(result.ok); assertEquals(1, f.metadataCalls)
         assertTrue(result.errors.single().contains("OSM fetch failed"))
@@ -179,7 +191,7 @@ class RadarRefreshTest {
     }
 
     @Test fun `freshly downloaded camera geometry affects roads in same attempt`() {
-        val f = Fixture(); f.oldRoads(8); f.state.osmSuccess -= day; f.osmResult = good(listOf(camera, added))
+        val f = Fixture(); f.oldRoads(8); f.state.osmSuccess -= checkInterval; f.osmResult = good(listOf(camera, added))
         f.run(); assertEquals(1, f.roadsCalls)
         assertEquals(RadarRefresh.geometryKey(listOf(camera, added)), f.persisted.roadsGeometry)
     }
@@ -244,10 +256,22 @@ class RadarRefreshTest {
         assertEquals(1, f.osmCalls); assertEquals(2, f.anttCalls)
     }
 
-    @Test fun `CSV maximum age wins over a recent metadata check`() {
-        val f = Fixture(); f.state.anttDownloaded -= 7 * day
+    @Test fun `automatic base checks wait fifteen days even if ANTT CSV is older`() {
+        val f = Fixture()
+        f.state.anttDownloaded -= 8 * day
+        f.now += 15 * day - 1
+        assertFalse(f.runner().needed(f.state))
+        assertTrue(f.run().ok)
+        assertEquals(0, f.osmCalls)
+        assertEquals(0, f.metadataCalls)
+        assertEquals(0, f.anttCalls)
+
+        f.now += 1
         assertTrue(f.runner().needed(f.state))
-        f.run(); assertEquals(1, f.anttCalls)
+        assertTrue(f.run().ok)
+        assertEquals(1, f.osmCalls)
+        assertEquals(1, f.metadataCalls)
+        assertEquals(1, f.anttCalls)
     }
 
     @Test fun `unavailable roads do not inherit a stale successful timestamp`() {

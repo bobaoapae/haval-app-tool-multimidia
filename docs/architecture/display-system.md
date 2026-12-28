@@ -127,3 +127,38 @@ Feito no carro do dono com um APK descartável (`br.com.marcel.hudtest`, uma Act
 - Comportamento do display 1 além da camada de refresh descrita no código.
 - Limites laterais visíveis do HUD 4096.
 - Se o foco continua no D0 quando o launch acontece com teclado/IME ativo ou durante CarPlay/AA.
+
+## Visible area of the cluster (1920x720)
+
+Measured on the owner's photo of the stock cluster (2026-12-19), scaled with the car's READY, speed limit sign,
+ESP and gear, whose places were already known: about 3 px of error. One photo, one eye position.
+EV corrected on 2026-12-22 from a photo of the R&R theme, measured from the assistance lamp and the "100" beside it: about 5 px of error.
+
+- **Top corners:** the steering wheel hides a triangle of about 150 px along the top by 70 px down each side.
+  Keep readings out of twice that: `x / 300 + y / 150 >= 1`, with x from the side edge.
+- **Lamps the car draws itself.** They light above display 3, so above the theme and the map: nothing readable may sit
+  under them. x, y, width, height, measured on 2026-12-20 on a photo of G20 in the car, fitted to the theme's own
+  contour (under 1 px of error on it); it replaces the first, rougher places of the parking brake and the assistance lamp:
+
+  | Lamp | Box | Lamp | Box |
+  |---|---|---|---|
+  | Auto Hold | 8,423,47,33 | Seat belt | 1269,22,34,45 |
+  | Tyre pressure | 340,78,41,39 | Right signal | 1316,25,54,49 |
+  | Left signal | 555,23,55,52 | Parking brake | 1541,82,46,35 |
+  | Hazard triangle | 619,27,47,41 | Driver assistance | 1762,181,32,45 |
+  | READY | 248,344,81,18 | EV | 1813,218,46,26 |
+  | Lane assistance / ESP | 365,472,36,37 | Lights (first photo) | 391,52,102,46 |
+
+  The car has more lamps than these; their places: A confirmar. G20's demo draws them ("Luzes", or `?lamps`).
+- **Car graphics to cover:** clock, gear and mode 810..1109 x 18..52; fuel 405..645 x 660..704; battery
+  1284..1523 x 655..700; drive type 1603..1664 x 671..700; rings 58..525 and 1402..1863 x 188..691.
+
+### Covering them without black bars
+
+A theme with `<background>` and any enabled `<nativeMasks>` entry gets Impulse's standard mask
+(`assets/d3_mask.png`): the wallpaper is painted again over x 0..600 (full height), x 710..1210 (top 67 px),
+and the bottom 67 px except x 731..1189. It is the same picture as below, so no bar shows. The right ring is
+not covered: the theme covers it, except on card 0 and during warnings.
+
+The standard mask always wins. A theme's own `d3_mask.png` is read only if the bundled one is missing
+(`ClusterMaskComposer.bundledAlphaMask`), so themes cannot change its shape today.

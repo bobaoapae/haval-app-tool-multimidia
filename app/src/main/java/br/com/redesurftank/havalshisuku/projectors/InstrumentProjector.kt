@@ -116,6 +116,7 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
 
         rootLayout.addView(imageView)
         setContentView(rootLayout)
+        ClusterMapUnderlay.attachParent(rootLayout)
 
         isAnyAppOnDisplay1 = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isAnyAppOnDisplay(1)
 
@@ -418,6 +419,12 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
             signalD1Ready()
             return
         }
+        // Local copy saved on an earlier download: no network, works before unlock and offline.
+        if (shared is ClusterBackgroundSync.StillBackground.FromFile &&
+                loadFileBackground(shared.file.absolutePath)) {
+            signalD1Ready()
+            return
+        }
 
         ClusterBackgroundSync.markD1NotReady(identity)
         try {
@@ -476,6 +483,10 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
             } else if (!isScreenOn) {
                 clearD1Ready("screen_off")
             }
+        } else if (isHeldByCarStart(isScreenOn)) {
+            // Loads now, hidden, so it is ready the moment the car's start animation ends.
+            setWallpaperShown(false, animate = false)
+            applyCustomBackground()
         } else {
             setWallpaperShown(true, animate = hiddenForApp)
             hiddenForApp = false
@@ -520,6 +531,8 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
         }
     }
 
+    override fun onCarStartHoldEnded() = updateBackgroundVisibility()
+
     override fun carMainScreenOn() {
         ensureUi {
             // The engine-state event that brought us here reaches listeners before
@@ -531,6 +544,7 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
 
     override fun onStop() {
         super.onStop()
+        ClusterMapUnderlay.detachParent()
         ClusterBackgroundSync.removeListener(backgroundSyncListener)
         ClusterBackgroundSync.markD1Detached()
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(prefsListener)

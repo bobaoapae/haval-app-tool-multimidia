@@ -1,0 +1,87 @@
+#g20-tbt{
+    left:670px;top:44px;width:580px;height:148px;text-shadow:0 1px 4px #000;pointer-events:none;
+    --route-accent:var(--g20-light)
+}
+/* A long hexagon: the first 20 px slope in as a cap, and the bottom edge stays at y 192. Its width clears the car's
+ * lamps, which leave x 665 to 1270 free (owner 2026-12-23). */
+.route-notch{
+    position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,9,16,.94),rgba(6,14,24,.72) 50%,rgba(3,9,16,.94));border-radius:16px;
+    box-shadow:inset 0 1px 0 rgba(210,230,255,.18);
+    clip-path:polygon(7% 0,93% 0,100% 20%,100% 44%,92% 100%,8% 100%,0 44%,0 20%);
+    clip-path:path("M52 0H528Q538 0 546 6L572 25Q580 31 580 40V58Q580 65 576 72L537 137Q530 148 517 148H63Q50 148 43 137L4 72Q0 65 0 58V40Q0 31 8 25L34 6Q42 0 52 0Z");
+    /* No backdrop blur (2026-12-21): on the car the map is its own surface under the WebView, so the blur never
+     * reached it; it only re-rasterized the theme's layers each frame and pixelated their edges. Static glass. */
+}
+/* Reveal the map behind the first row without lifting the side masks. */
+#g20.is-projecting.has-route .g20-cover-top{
+    background:linear-gradient(#000 90px,transparent 125px),
+        linear-gradient(90deg,#000 25%,transparent 38%,transparent 62%,#000 75%);
+    -webkit-mask-image:linear-gradient(black 90px,transparent 160px)
+}
+#g20-tbt .dashboard-tbt-distance,#g20-tbt .dashboard-tbt-metric-value,#g20-tbt .dashboard-tbt-exit{
+    font-family:VectorDigits,Vector,sans-serif;font-variant-numeric:tabular-nums
+}
+#g20-tbt .dashboard-tbt-street{font-family:Vector,sans-serif;letter-spacing:-.35px}
+.is-speeding #g20-tbt{--route-accent:#ff544a}
+#g20-tbt .dashboard-tbt-strip{width:100%;height:100%;z-index:1}
+#g20-tbt .dashboard-tbt-glyph{left:52px;top:20px;color:#f4faff;transform:scale(.86)}
+#g20-tbt .vector-turn{color:var(--route-accent)}
+#g20-tbt .dashboard-tbt-distance{
+    left:12px;top:94px;width:160px;text-align:center;font-size:33px;line-height:40px;letter-spacing:-1px
+}
+#g20-tbt .dashboard-tbt-street{left:168px;top:36px;width:386px;font-size:26px;line-height:42px;color:white}
+#g20-tbt .dashboard-tbt-remaining{
+    left:168px;top:85px;width:386px;height:38px;flex-flow:row;align-items:center;
+    font-size:27px;line-height:36px;color:#f0f6fc
+}
+#g20-tbt .dashboard-tbt-metric{order:0;margin:0 14px 0 0;align-items:center}
+#g20-tbt .dashboard-tbt-metric svg{width:26px;height:26px;margin-right:6px;color:var(--route-accent)}
+#g20-tbt .is-arrival::before{content:none}
+#g20-tbt .dashboard-tbt-metric[style*="hidden"],#g20-tbt .no-duration .is-eta{display:none}
+#g20-tbt .is-text-only .dashboard-tbt-distance{left:12px;top:62px}
+#g20-tbt .is-text-only+.dashboard-tbt-text .dashboard-tbt-street{left:168px;width:386px}
+#g20-tbt .is-radar .dashboard-tbt-street{top:58px}
+.is-projecting.nav-summary:not(.is-warning) #g20-tbt{left:720px;top:46px;width:480px;height:118px}
+.is-projecting.nav-summary:not(.is-warning) .route-notch{
+    clip-path:path("M48 0H432Q441 0 448 5L473 22Q480 27 480 36V46Q480 53 476 60L446 108Q440 118 428 118H52Q40 118 34 108L4 60Q0 53 0 46V36Q0 27 7 22L32 5Q39 0 48 0Z")
+}
+.is-projecting.nav-summary:not(.is-warning) #g20-tbt .dashboard-tbt-remaining{display:none}
+.is-projecting.nav-summary:not(.is-warning) #g20-tbt .dashboard-tbt-glyph{left:36px;top:22px;transform:scale(.78)}
+.is-projecting.nav-summary:not(.is-warning) #g20-tbt .dashboard-tbt-distance{
+    left:122px;top:21px;width:auto;text-align:left;font-size:34px
+}
+.is-projecting.nav-summary:not(.is-warning) #g20-tbt .dashboard-tbt-street{
+    left:122px;top:61px;width:332px;font-size:23px;line-height:34px
+}
+#g20-tbt .dashboard-tbt-lanes{
+    top:100%;left:50%;width:auto;transform:translateX(-50%);justify-content:center;
+    background:#02070eef;padding:0 26px 3px;border-radius:0;
+    clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,18px 100%)
+}
+#g20-tbt .dashboard-tbt-lane{flex:0 1 46px;min-width:0;height:40px;padding:1px 3px;color:#8998a6}
+#g20-tbt .dashboard-tbt-lane.is-used{color:var(--route-accent)}
+#g20-tbt .dashboard-tbt-lane svg{width:100%;height:38px}
+@media (prefers-reduced-motion:reduce){
+    #g20 #g20-tbt,#g20 #g20-tbt .dashboard-tbt-lanes{transition:none}
+}
+
+.vector-content.nav-editing>:not(.nav-options){display:none}
+.nav-options{font-size:22px;text-align:center}
+.nav-options>div{padding:9px 0;color:#dbe4ec}
+.nav-options b{display:block;font-size:25px;white-space:nowrap}
+/* Brackets in the accent colour mark what OK changes (owner, 2026-12-28). */
+.nav-options b::before,.nav-options b::after{content:"[";color:var(--g20-light);font-weight:600}
+.nav-options b::before{margin-right:8px}
+.nav-options b::after{content:"]";margin-left:8px}
+.is-projecting .nav-options b::before{margin-right:4px}
+.is-projecting .nav-options b::after{margin-left:4px}
+.nav-options .selected{color:var(--g20-light);background:linear-gradient(90deg,transparent,#06101fad,transparent)}
+
+#g20.is-projecting #g20-menu section.vector-content:not(.nav-editing){left:0;top:78px}
+.vector-content .nav-trip{display:flex;justify-content:center;align-items:baseline;margin-top:12px}
+.vector-content .nav-trip strong,.vector-content .nav-trip p{
+    display:block;margin:0;font:30px/38px VectorDigits,Vector,sans-serif;color:white;white-space:nowrap
+}
+.vector-content .nav-trip.long-trip>*{font-size:24px}
+.vector-content .nav-trip p:not(:empty){margin-left:18px}
+.vector-content .nav-trip+em{margin-top:8px;font:23px/30px VectorDigits,Vector,sans-serif}

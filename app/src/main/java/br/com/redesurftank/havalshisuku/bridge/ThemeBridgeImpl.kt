@@ -1,12 +1,16 @@
 package br.com.redesurftank.havalshisuku.bridge
 
 import android.webkit.JavascriptInterface
+import br.com.redesurftank.havalshisuku.utils.ClusterSpeedPolicy
+import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed
 import android.util.Log
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys
+import br.com.redesurftank.havalshisuku.services.BottomBarService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -146,9 +150,11 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         when (action) {
             "CANCEL_MAX_AC" -> ServiceManager.getInstance().cancelMaxAcMode()
             "TRIGGER_AVM_CAMERA" -> {
+                // fromKey matches the key ("open_avm_once"); the enum name never matched, so this did nothing
+                // (found 2026-12-12). Button 0 has no per-button view, so the car keeps its own view.
                 ServiceManager.getInstance().handleSteeringWheelCustomButton(
-                    br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType.OPEN_AVM_ONCE.name,
-                    1
+                    br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType.OPEN_AVM_ONCE.key,
+                    0
                 )
             }
             "DISMISS_WARNINGS" -> {
@@ -157,8 +163,31 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "RESET_DRIVE_INFO" -> {
                 ServiceManager.getInstance().resetDriveInfo()
             }
+            // The same choice as the bottom bar's phone tile: CarPlay, Android Auto, or the phone connection screen.
+            "OPEN_PROJECTION" -> {
+                context.runOnUiThread {
+                    if (!context.isWarningActive) {
+                        br.com.redesurftank.havalshisuku.ui.components.openLinkedProjection(App.getContext())
+                    }
+                }
+            }
             "MEDIA_CONTROL" -> {
-                Log.i(TAG, "Media action: $payload")
+                val theme = context.preferences.getString(
+                    br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key,
+                    ""
+                )
+                if (!theme.equals("VectorGT", ignoreCase = true) ||
+                    "app.media.state" !in context.subscribedKeys
+                ) return
+                context.runOnUiThread {
+                    if (!context.isWarningActive) {
+                        when (payload) {
+                            "VectorGT:previous" -> BottomBarService.skipCurrentMediaPrevious()
+                            "VectorGT:next" -> BottomBarService.skipCurrentMediaNext()
+                            "VectorGT:toggle" -> BottomBarService.toggleCurrentMediaPlayback()
+                        }
+                    }
+                }
             }
             "PHONE_CONTROL" -> {
                 Log.i(TAG, "Phone action: $payload")
@@ -358,6 +387,15 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         }
     }
 
+    /**
+     * Optional additive bridge API (1.0.3): who draws the turn-by-turn card on this page,
+     * `{"v":1,"owner":"host"|"theme"|"none","enabled":bool}`. A theme that declares
+     * `<TurnByTurn owner="host"/>` mounts its own card only when this method is missing.
+     * See docs/architecture/tbt-host-card.md.
+     */
+    @JavascriptInterface
+    fun getTurnByTurnHost(): String = context.turnByTurnHostJson()
+
     /** Optional additive bridge API: persisted UI focus only, never HVAC commands. */
     @JavascriptInterface
     fun getClusterAcFocus(): String = ClusterAcFocusPreference.read {
@@ -377,6 +415,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
 
     @JavascriptInterface
     fun getPreference(key: String, defaultValue: String): String {
+        if (key in ClusterSpeedPolicy.RETIRED_PREFERENCES) return defaultValue
         // Must match the identifier ThemeSettingsDialog scopes its saves with
         // (theme.folderName, e.g. "minimalist"), NOT VIRTUAL_CLUSTER_THEME
         // (theme.name display label, e.g. "Minimalist") — those differ in case
@@ -528,8 +567,45 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         if (canonicalKey.startsWith("app.")) {
             return readAppTelemetry(canonicalKey)
         }
-        val valStr = ServiceManager.getInstance().getData(canonicalKey)
-        return valStr ?: ""
+        return forTheme(canonicalKey, ServiceManager.getInstance().getData(canonicalKey) ?: "")
+    }
+
+    /**
+     * Theme → native: show or hide the car camera on display 3 (additive, bridge 1.0.4).
+     * [view] is `birdseye` (the 360 top view), `camera` (the view the car's AVM has selected) or
+     * `full` (both side by side).
+     * The rect is in the 1920x720 cluster; the picture sits under the theme, which must leave it
+     * transparent. The host answers with `control('clusterCameraState', off|starting|live|unavailable)`
+     * and hides the camera on its own during warnings, with the main screen off and on page reload.
+     */
+    @JavascriptInterface
+    fun setClusterCamera(visible: Boolean, view: String, x: Int, y: Int, width: Int, height: Int) {
+        Log.w(TAG, "setClusterCamera visible=$visible view=$view rect=($x,$y ${width}x$height)")
+        context.setClusterCamera(visible, view, x, y, width, height)
+    }
+
+    /**
+     * Theme → native: the camera's image options (additive, bridge 1.0.5). [enhance]: night
+     * enhancement (brightness, contrast and glare); [detect]: highlight people, animals and
+     * vehicles on the rear camera. They apply to every camera picture Impulse draws and persist;
+     * a theme sends its saved values when it loads and whenever the driver changes them.
+     */
+    @JavascriptInterface
+    fun setClusterCameraVision(enhance: Boolean, detect: Boolean) {
+        Log.w(TAG, "setClusterCameraVision enhance=$enhance detect=$detect")
+        br.com.redesurftank.havalshisuku.streams.CameraVisionSettings.set(enhance, detect)
+    }
+
+    /**
+     * Theme → native: show or hide the CarPlay map on display 3 (additive, v1). Same contract as
+     * [setAaClusterMapEnabled]: ask on `app.carplay.session` = active; it does not persist across
+     * disconnects. The map shows only while CarPlay is guiding and owns navigation.
+     */
+    @JavascriptInterface
+    fun setCarPlayClusterMapEnabled(enabled: Boolean) {
+        Log.w(TAG, "setCarPlayClusterMapEnabled enabled=$enabled")
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController
+            .setClusterMapEnabled(enabled, "theme")
     }
 
     /**
@@ -550,13 +626,18 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
     }
 
     /**
-     * What the theme may see of [canonicalKey]: with "Navegação do Android Auto no painel" off
+     * What the theme may see of [canonicalKey]: with CLUSTER_SHOW_NAVIGATION off
      * (owner, 2026-10-25) the directions read as inactive, the existing "no navigation" value,
      * so every theme hides its turn-by-turn card. Only the theme: radar and HUD keep the real ones.
+     * Same while the host card replaces the theme's own (IBridgeContext.themeTurnByTurnReplaced).
+     * The speed is the gauge's, in the form the theme's own formula expects (ClusterSpeedPolicy.themeInput).
      */
     private fun forTheme(canonicalKey: String, value: String): String =
-        if (canonicalKey == AndroidAutoTelemetryKeys.DIRECTIONS && !AndroidAutoClusterController.navigationShownOnTheme())
+        if (canonicalKey == AndroidAutoTelemetryKeys.DIRECTIONS &&
+            (!AndroidAutoClusterController.navigationShownOnTheme() || context.themeTurnByTurnReplaced()))
             AndroidAutoClusterController.INACTIVE_DIRECTIONS_JSON
+        else if (canonicalKey == CarConstants.CAR_BASIC_VEHICLE_SPEED.value)
+            VehicleSpeed.shownKmh(value.toDoubleOrNull())?.let { ClusterSpeedPolicy.themeInput(it) } ?: value
         else value
 
     @JavascriptInterface
@@ -599,10 +680,17 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "car.basic.accumulated_drivetime",
             "car.basic.avg_fuel_consumption",
             "car.basic.vehicle_speed_since_reset",
+            "car.ev_info.avg_energy_consume_info_since_startup",
+            "car.ev_info.avg_energy_consume_info_since_reset",
             "car.basic.tire_pressure_front_left",
             "car.basic.tire_pressure_front_right",
             "car.basic.tire_pressure_rear_left",
             "car.basic.tire_pressure_rear_right",
+            // Read-only: lets a theme react to a turn (Minimalist's camera "Em curvas").
+            "car.basic.left_turn_light_status",
+            "car.basic.right_turn_light_status",
+            "car.basic.hazard_light_status",
+            "car.basic.steering_wheel_angle",
             "car.ev_info.cur_battery_power_percentage",
             "car.ev_info.fuel_mode_remain_odometer",
             "car.ev_info.electric_mode_remain_odometer",
@@ -641,10 +729,13 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.display.3.active_app_icon",
             "app.launcher.apps",
             "app.androidauto.session",
+            "app.carplay.session",
             "app.navigation.directions",
             "app.navigation.radar",
+            br.com.redesurftank.havalshisuku.managers.WeatherFeed.KEY,
             "app.media.state",
             "app.media.title",
+            "app.media.artwork",
             "app.media.artist",
             "app.media.album",
             "app.media.duration",
@@ -653,12 +744,15 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.phone.state",
             "app.phone.caller_name",
             "app.phone.caller_number",
+            "app.phone.caller_photo",
+            "app.phone.can_hangup",
             "app.phone.call_duration",
             "bsdLeft",
             "bsdRight",
             "carPlayInDash",
             "projectionMirrorInDash",
             "aaClusterInDash",
+            "carPlayClusterInDash",
             "projectionPreparingD3",
             "projectionCardOverlayAllowed",
             "warningActive",
@@ -671,7 +765,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         val value = forTheme(BridgeContractTranslator.translateThemeKeyToCanonical(key), rawValue)
         val quotedValue = JSONObject.quote(value)
         val webView = context.webView ?: return
-        Log.d(TAG, "[DIAG] pushOnDataChanged: key=$key value=$value")
+        if (!key.startsWith("app.phone.") && key != "app.media.artwork") Log.d(TAG, "[DIAG] pushOnDataChanged: key=$key value=$value")
         context.runOnUiThread {
             webView.evaluateJavascript("javascript:if (window.onDataChanged) window.onDataChanged('$key', $quotedValue);", null)
         }

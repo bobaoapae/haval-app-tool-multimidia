@@ -33,81 +33,66 @@ Write-Host "     ⚡ GWM/Haval MMI Internet Sharing & Continuous Connection ⚡"
 Write-Host "==========================================================================" -ForegroundColor DarkGray
 
 # Embedded Android-side Shell Script to configure routing, forwarding, and NAT
-$androidScript = @(
+$androidScript = (@(
     '#!/system/bin/sh',
     '# Auto-detect uplink and enable internet sharing from Car MMI to connected clients (like PC)',
     '',
     'echo "=== Car Internet Sharing Script ==="',
     '',
-    '# 1. Check if wlan0 (Client Wi-Fi) is connected and has an IP',
-    'WLAN0_IP=$(ip addr show wlan0 2>/dev/null | grep -o ''inet [0-9.]*'' | cut -d'' '' -f2)',
+    '# DNS for hotspot clients: the car''s dnsmasq runs --no-resolv and gets no forwarders when Android',
+    '# picks a dead tether upstream (vlan13), so it answers REFUSED. Public DNS, not the uplink''s own: a',
+    '# phone hotspot''s DNS proxy was 4x slower here (830 ms median, up to 6 s; 8.8.8.8 about 200 ms).',
+    'share_dns() {',
+    '    DNS=${PC_SHARE_DNS:-8.8.8.8}',
+    '    iptables -t nat -N pc_share_dns 2>/dev/null',
+    '    iptables -t nat -F pc_share_dns',
+    '    iptables -t nat -A pc_share_dns -p udp --dport 53 -j DNAT --to-destination "$DNS:53"',
+    '    iptables -t nat -A pc_share_dns -p tcp --dport 53 -j DNAT --to-destination "$DNS:53"',
+    '    iptables -t nat -D PREROUTING -i wlan2 -j pc_share_dns 2>/dev/null',
+    '    iptables -t nat -I PREROUTING 1 -i wlan2 -j pc_share_dns',
+    '    echo "Client DNS forwarded to $DNS"',
+    '}',
     '',
+    'share_via() {',
+    '    echo "Setting default route via $1 gateway: $2"',
+    '    ip route del default 2>/dev/null',
+    '    ip route add default via "$2" dev "$1" 2>/dev/null',
+    '    echo 1 > /proc/sys/net/ipv4/ip_forward',
+    '    iptables -D FORWARD -j ACCEPT 2>/dev/null',
+    '    iptables -I FORWARD 1 -j ACCEPT',
+    '    iptables -t nat -D POSTROUTING -o "$1" -j MASQUERADE 2>/dev/null',
+    '    iptables -t nat -I POSTROUTING 1 -o "$1" -j MASQUERADE',
+    '    share_dns',
+    '    echo "Internet sharing enabled successfully via $1!"',
+    '    exit 0',
+    '}',
+    '',
+    '# 1. Client Wi-Fi uplink',
+    'WLAN0_IP=$(ip addr show wlan0 2>/dev/null | grep -o ''inet [0-9.]*'' | cut -d'' '' -f2)',
     'if [ ! -z "$WLAN0_IP" ]; then',
     '    echo "Detected active uplink: wlan0 ($WLAN0_IP)"',
-    '    ',
-    '    # Find gateway: check routing tables, DHCP system properties, ARP for .254/.1, or default fallback',
     '    GW=$(ip route show table all 2>/dev/null | grep "dev wlan0" | grep default | awk ''{print $3}'' | head -n 1)',
-    '    if [ -z "$GW" ]; then',
-    '        GW=$(getprop dhcp.wlan0.gateway 2>/dev/null)',
-    '    fi',
-    '    if [ -z "$GW" ]; then',
-    '        GW=$(getprop net.wlan0.gw 2>/dev/null)',
-    '    fi',
+    '    [ -z "$GW" ] && GW=$(getprop dhcp.wlan0.gateway 2>/dev/null)',
+    '    [ -z "$GW" ] && GW=$(getprop net.wlan0.gw 2>/dev/null)',
     '    if [ -z "$GW" ]; then',
     '        SUBNET=$(echo "$WLAN0_IP" | cut -d''.'' -f1-3)',
-    '        if grep -q "${SUBNET}\.254" /proc/net/arp 2>/dev/null; then',
-    '            GW="${SUBNET}.254"',
-    '        elif grep -q "${SUBNET}\.1" /proc/net/arp 2>/dev/null; then',
-    '            GW="${SUBNET}.1"',
-    '        else',
-    '            GW="${SUBNET}.254"',
-    '        fi',
+    '        if grep -q "${SUBNET}\.254" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.254"',
+    '        elif grep -q "${SUBNET}\.1" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.1"',
+    '        else GW="${SUBNET}.254"; fi',
     '    fi',
-    '    ',
-    '    echo "Setting default route via wlan0 gateway: $GW"',
-    '    ip route del default 2>/dev/null',
-    '    ip route add default via "$GW" dev wlan0 2>/dev/null',
-    '    ',
-    '    # Enable routing/NAT',
-    '    echo 1 > /proc/sys/net/ipv4/ip_forward',
-    '    ',
-    '    # Clean old rule to avoid duplicates, then insert at top',
-    '    iptables -D FORWARD -j ACCEPT 2>/dev/null',
-    '    iptables -I FORWARD 1 -j ACCEPT',
-    '    ',
-    '    iptables -t nat -D POSTROUTING -o wlan0 -j MASQUERADE 2>/dev/null',
-    '    iptables -t nat -I POSTROUTING 1 -o wlan0 -j MASQUERADE',
-    '    ',
-    '    echo "Internet sharing enabled successfully via wlan0!"',
-    '    exit 0',
+    '    share_via wlan0 "$GW"',
     'fi',
     '',
-    '# 2. Check if vt3 (T-Box cellular modem) is connected and has an IP',
+    '# 2. T-Box cellular modem uplink',
     'VT3_IP=$(ip addr show vt3 2>/dev/null | grep -o ''inet [0-9.]*'' | cut -d'' '' -f2)',
     'if [ ! -z "$VT3_IP" ]; then',
-    '    GW="192.168.118.2"',
     '    echo "Detected active uplink: vt3 ($VT3_IP)"',
-    '    echo "Setting default route via vt3 gateway: $GW"',
-    '    ',
-    '    ip route del default 2>/dev/null',
-    '    ip route add default via "$GW" dev vt3 2>/dev/null',
-    '    ',
-    '    # Enable routing/NAT',
-    '    echo 1 > /proc/sys/net/ipv4/ip_forward',
-    '    ',
-    '    iptables -D FORWARD -j ACCEPT 2>/dev/null',
-    '    iptables -I FORWARD 1 -j ACCEPT',
-    '    ',
-    '    iptables -t nat -D POSTROUTING -o vt3 -j MASQUERADE 2>/dev/null',
-    '    iptables -t nat -I POSTROUTING 1 -o vt3 -j MASQUERADE',
-    '    ',
-    '    echo "Internet sharing enabled successfully via vt3!"',
-    '    exit 0',
+    '    share_via vt3 192.168.118.2',
     'fi',
     '',
     'echo "Error: No active internet connection found on wlan0 or vt3!"',
     'exit 1'
-) -join "`n"
+) -join "`n") + "`n"
 
 # Compute local script byte size & MD5 checksum for remote synchronization check
 $scriptBytes = [System.Text.Encoding]::UTF8.GetBytes($androidScript)
@@ -115,8 +100,28 @@ $expectedScriptSize = $scriptBytes.Length
 $md5Alg = [System.Security.Cryptography.MD5]::Create()
 $expectedScriptMd5 = ([System.BitConverter]::ToString($md5Alg.ComputeHash($scriptBytes))).Replace("-", "").ToLower()
 
+# Checksum line of the MMI copy; matched as an exact line because Telnet echoes the command itself.
+$scriptSumCommand = 'echo "SUM=$(md5sum /data/local/tmp/share_internet.sh 2>/dev/null | cut -c1-32)"'
+function Test-RemoteScript {
+    param([string]$Output)
+    foreach ($l in ($Output -split "\r?\n")) {
+        if ($l.Trim() -eq "SUM=$expectedScriptMd5") { return $true }
+    }
+    return $false
+}
+
+# Sharing really came up: the Android script's own success line, not just "the command ran".
+function Show-SharingResult {
+    param([string]$Output)
+    if ($Output -match "(?m)^\s*Internet sharing enabled successfully via \w+!") {
+        Write-Host "`n[+] Internet sharing (routing, NAT, DNS) is active on the MMI." -ForegroundColor Green
+    } else {
+        Write-Host "`n[-] The MMI script did not report success: internet sharing is NOT active." -ForegroundColor Red
+    }
+}
+
 # Helper check script run on Android shell
-$checkShellCommand = 'UP=""; if [ ! -z "$(ip addr show wlan0 2>/dev/null | grep -o ''inet '')" ]; then UP="wlan0"; elif [ ! -z "$(ip addr show vt3 2>/dev/null | grep -o ''inet '')" ]; then UP="vt3"; fi; if [ -z "$UP" ]; then echo "NOT_APPLIED"; else GW=$(ip route show table all 2>/dev/null | grep "dev $UP" | grep default | awk ''{print $3}'' | head -n 1); if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then GW=$(getprop dhcp.wlan0.gateway 2>/dev/null); fi; if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then GW=$(getprop net.wlan0.gw 2>/dev/null); fi; if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then WLAN0_IP=$(ip addr show wlan0 2>/dev/null | grep -o ''inet [0-9.]*'' | cut -d'' '' -f2); SUBNET=$(echo "$WLAN0_IP" | cut -d''.'' -f1-3); if grep -q "${SUBNET}\.254" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.254"; elif grep -q "${SUBNET}\.1" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.1"; else GW="${SUBNET}.254"; fi; fi; if [ -z "$GW" ] && [ "$UP" = "vt3" ]; then GW="192.168.118.2"; fi; if [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = "1" ] && [ ! -z "$(ip route show | grep \"default via $GW dev $UP\" 2>/dev/null)" ] && [ ! -z "$(iptables -t nat -S POSTROUTING 2>/dev/null | grep -E \"MASQUERADE.*$UP|-A POSTROUTING -o $UP -j MASQUERADE\")" ]; then echo "YES_OK"; else echo "NOT_APPLIED"; fi; fi'
+$checkShellCommand = 'UP=""; if [ ! -z "$(ip addr show wlan0 2>/dev/null | grep -o ''inet '')" ]; then UP="wlan0"; elif [ ! -z "$(ip addr show vt3 2>/dev/null | grep -o ''inet '')" ]; then UP="vt3"; fi; if [ -z "$UP" ]; then echo "NOT_APPLIED"; else GW=$(ip route show table all 2>/dev/null | grep "dev $UP" | grep default | awk ''{print $3}'' | head -n 1); if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then GW=$(getprop dhcp.wlan0.gateway 2>/dev/null); fi; if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then GW=$(getprop net.wlan0.gw 2>/dev/null); fi; if [ -z "$GW" ] && [ "$UP" = "wlan0" ]; then WLAN0_IP=$(ip addr show wlan0 2>/dev/null | grep -o ''inet [0-9.]*'' | cut -d'' '' -f2); SUBNET=$(echo "$WLAN0_IP" | cut -d''.'' -f1-3); if grep -q "${SUBNET}\.254" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.254"; elif grep -q "${SUBNET}\.1" /proc/net/arp 2>/dev/null; then GW="${SUBNET}.1"; else GW="${SUBNET}.254"; fi; fi; if [ -z "$GW" ] && [ "$UP" = "vt3" ]; then GW="192.168.118.2"; fi; if [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = "1" ] && [ ! -z "$(ip route show | grep \"default via $GW dev $UP\" 2>/dev/null)" ] && [ ! -z "$(iptables -t nat -S POSTROUTING 2>/dev/null | grep -E \"MASQUERADE.*$UP|-A POSTROUTING -o $UP -j MASQUERADE\")" ] && [ ! -z "$(iptables -t nat -S PREROUTING 2>/dev/null | grep pc_share_dns)" ]; then echo "YES_OK"; else echo "NOT_APPLIED"; fi; fi'
 
 # 1. Resolve ADB Executable Path
 $sdkDir = "C:\Users\vanes\AppData\Local\Android\Sdk"
@@ -315,10 +320,9 @@ while ($true) {
             Write-Host "[!] Routing not configured. Applying internet sharing now..." -ForegroundColor Yellow
 
             # Check if script already exists on MMI and contains valid routing header
-            $checkScriptCmd = 'if [ -s /data/local/tmp/share_internet.sh ] && grep -q "Car Internet Sharing Script" /data/local/tmp/share_internet.sh 2>/dev/null; then echo "PRESENT_OK"; else echo "MISSING"; fi'
-            $scriptCheck = (& $adbPath -s "${mmiIp}:5555" shell $checkScriptCmd 2>&1) -join ""
+            $scriptCheck = (& $adbPath -s "${mmiIp}:5555" shell $scriptSumCommand 2>&1) -join "`n"
 
-            if (-not $ForceCopy -and $scriptCheck -match "PRESENT_OK") {
+            if (-not $ForceCopy -and (Test-RemoteScript $scriptCheck)) {
                 Write-Host "[+] Routing script is already present on MMI (/data/local/tmp/share_internet.sh). Skipping file transfer." -ForegroundColor Green
             } else {
                 Write-Host "[+] Transferring routing script via ADB..." -ForegroundColor Cyan
@@ -340,6 +344,7 @@ while ($true) {
             Write-Host "`n--- MMI Script Execution Log ---" -ForegroundColor Yellow
             Write-Host $output
             Write-Host "--------------------------------" -ForegroundColor Yellow
+            Show-SharingResult (($output) -join "`n")
         }
     } else {
         # Telnet Fallback Execution
@@ -386,16 +391,16 @@ while ($true) {
             Write-Host "[!] Routing not configured. Applying internet sharing now..." -ForegroundColor Yellow
 
             # Check if script already exists on MMI via Telnet
-            Send-Cmd 'if [ -s /data/local/tmp/share_internet.sh ] && grep -q "Car Internet Sharing Script" /data/local/tmp/share_internet.sh 2>/dev/null; then echo "PRESENT_OK"; else echo "MISSING"; fi'
+            Send-Cmd $scriptSumCommand
             $scriptCheckOut = Read-All
 
-            if (-not $ForceCopy -and $scriptCheckOut -match "PRESENT_OK") {
+            if (-not $ForceCopy -and (Test-RemoteScript $scriptCheckOut)) {
                 Write-Host "[+] Routing script is already present on MMI (/data/local/tmp/share_internet.sh). Skipping Telnet transfer." -ForegroundColor Green
             } else {
                 Write-Host "Connected via Telnet! Transferring routing script line-by-line..." -ForegroundColor DarkGray
 
                 Send-Cmd "echo -n '' > /data/local/tmp/share_internet.sh"
-                $lines = $androidScript -split "\r?\n"
+                $lines = $androidScript.TrimEnd() -split "\r?\n"
                 foreach ($line in $lines) {
                     if ($line -eq "") {
                         Send-Cmd "echo '' >> /data/local/tmp/share_internet.sh"
@@ -407,6 +412,10 @@ while ($true) {
 
                 Send-Cmd "chmod 755 /data/local/tmp/share_internet.sh"
                 $null = Read-All
+                Send-Cmd $scriptSumCommand
+                if (-not (Test-RemoteScript (Read-All))) {
+                    Write-Host "[-] The copy on the MMI does not match (interrupted transfer?). Run again with -ForceCopy." -ForegroundColor Red
+                }
             }
 
             Write-Host "[*] Executing internet sharing script..." -ForegroundColor Cyan
@@ -423,11 +432,12 @@ while ($true) {
             Write-Host "`n--- MMI Script Execution Log ---" -ForegroundColor Yellow
             Write-Host $cleanOutput
             Write-Host "--------------------------------" -ForegroundColor Yellow
+            Show-SharingResult (($cleanOutput) -join "`n")
         }
     }
 
     $ErrorActionPreference = $oldEAP
-    Write-Host "`n[+] Internet sharing configuration complete!" -ForegroundColor Green
+    Write-Host "`n[i] Setup pass finished." -ForegroundColor Cyan
     Write-Host "[*] Entering persistent connection monitoring loop... (Press Ctrl+C to stop)" -ForegroundColor Cyan
     Write-Host "--------------------------------------------------------------------------" -ForegroundColor DarkGray
 

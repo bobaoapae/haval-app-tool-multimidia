@@ -325,6 +325,7 @@ public class ProjectorManager {
 
             ServiceManager.getInstance().addDataChangedListener((key, value) -> {
                 if (key.equals(CarConstants.CAR_BASIC_ENGINE_STATE.getValue())) {
+                    MainScreenGate.onEngineState(value);
                     if (!br.com.redesurftank.havalshisuku.models.EngineState.isMainScreenOn(value)) {
                         if (instrumentProjector != null) {
                             instrumentProjector.carMainScreenOff();

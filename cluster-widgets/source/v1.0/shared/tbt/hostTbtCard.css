@@ -1,0 +1,104 @@
+/* ==========================================================================
+   Host turn-by-turn card (hostTbtCard.js): Impulse's own copy of the shared
+   card, injected into themes that declare <TurnByTurn owner="host"/>.
+   Placement and size come from the host as inline styles on the strip.
+   The style classes are scoped under the container id, so the driver's
+   choice in Telas beats theme CSS; `style-theme` adds no surface rules and
+   leaves the theme's look as it is.
+   No animation, and no backdrop-filter outside style-glass_blur: a backdrop
+   blur re-runs on every WebView frame (docs/architecture/tbt-host-card.md §6).
+   ========================================================================== */
+
+/* Above every theme layer (owner, 2026-11-25: a card the driver moves onto
+   theme graphics stays readable), one step under the Theme Lab's simulated
+   OEM foreground (2147483647). The real READY/sign/ESP are native, above the
+   whole WebView, and the host keeps the card off them. */
+#impulse-tbt-host {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+
+/* Dark, frosted glass: tint + static frost grain + top sheen + thin edge. The
+   fill alpha is the Telas "Opacidade do fundo" (default 70% since 11-27: the
+   owner asked for slightly darker). The frost is a fixed noise tile (an SVG
+   image rasterized once, then a plain texture), not a live filter: it costs
+   what the cheap glass costs (tbt-host-card.md §6.1). A real backdrop blur stays
+   opt-in (style-glass_blur) and never reaches the native map anyway. */
+#impulse-tbt-host.style-glass .dashboard-tbt-strip::before,
+#impulse-tbt-host.style-glass_blur .dashboard-tbt-strip::before {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.07 0'/></filter><rect width='96' height='96' filter='url(%23f)'/></svg>"),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 46%, rgba(255, 255, 255, 0) 70%),
+    rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.70));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#impulse-tbt-host.style-glass .dashboard-tbt-lanes,
+#impulse-tbt-host.style-glass_blur .dashboard-tbt-lanes {
+  background: rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.70));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Opaque, like Minimalist's card. */
+#impulse-tbt-host.style-solid .dashboard-tbt-strip::before,
+#impulse-tbt-host.style-solid .dashboard-tbt-lanes {
+  background: #080c14;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Experimental: a light real blur. It only ever reaches the theme's own
+   graphics; over the Android Auto / CarPlay map and the wallpaper (native
+   layers under the WebView) it looks exactly like style-glass. */
+#impulse-tbt-host.style-glass_blur .dashboard-tbt-strip::before,
+#impulse-tbt-host.style-glass_blur .dashboard-tbt-lanes {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Radar over the limit keeps its red edge and fill in every host style. */
+#impulse-tbt-host:not(.style-theme) .dashboard-tbt-strip.is-radar.is-over::before {
+  background: rgba(48, 8, 10, 0.72);
+  border-color: rgba(229, 57, 53, 0.9);
+}
+
+/* The phone's own turn card (apps without guidance data, e.g. Waze): its picture alone, in the same glass. */
+#impulse-tbt-host .impulse-tbt-picture {
+  display: none;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture {
+  width: auto;
+  min-width: 300px;
+  min-height: 0;
+  padding: 20px 32px;
+  align-items: center;
+  justify-content: center;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture > * {
+  display: none !important;
+}
+
+#impulse-tbt-host .dashboard-tbt-strip.is-picture > .impulse-tbt-picture {
+  display: block !important;
+  flex: 0 0 auto;
+}
+
+/* The arrival clock uses the theme's green; a theme without one gets it here. */
+#impulse-tbt-host .dashboard-tbt-metric.is-arrival .dashboard-tbt-metric-value {
+  color: var(--color-green, #00ff88);
+}

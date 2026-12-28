@@ -172,11 +172,25 @@ try {
     fs.copyFileSync(thumbSrc, thumbDest);
     console.log(`✅ Copiado thumbnail.png para Themes: ${thumbDest}`);
   }
+  // The pictures the Telas card cycles through (theme.xml <thumbnails>, dev/capture-thumbnails.py)
+  fs.readdirSync(__dirname).filter(function (f) { return /^thumb-\d+\.webp$/.test(f); }).forEach(function (f) {
+    fs.copyFileSync(path.join(__dirname, f), path.join(themesDir, f));
+  });
   var bgSrc = path.join(__dirname, 'src', 'assets', 'car-bg.png');
   var bgDest = path.join(themesDir, 'car-bg.png');
   if (fs.existsSync(bgSrc)) {
     fs.copyFileSync(bgSrc, bgDest);
     console.log(`✅ Copiado car-bg.png para Themes: ${bgDest}`);
+  }
+  // Settings-dialog previews named by theme.xml <optionImages>; the package is
+  // flat, so they travel next to theme.xml. Regenerate with
+  // scripts/make-traction-previews.py.
+  var previewsDir = path.join(__dirname, 'src', 'assets', 'previews');
+  if (fs.existsSync(previewsDir)) {
+    fs.readdirSync(previewsDir).filter(function (f) { return /\.(webp|png|gif)$/i.test(f); }).forEach(function (f) {
+      fs.copyFileSync(path.join(previewsDir, f), path.join(themesDir, f));
+      console.log(`✅ Copiado ${f} para Themes`);
+    });
   }
 } catch (err) {
   console.error(`❌ Erro ao copiar para Themes: ${err.message}`);

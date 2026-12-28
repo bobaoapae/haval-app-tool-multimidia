@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G20</title>
+    <link rel="stylesheet" href="./assets/fonts.css">
+    <link rel="stylesheet" href="./src/g20.css">
+    <link rel="stylesheet" href="./src/g20-cars.css">
+    <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
+</head>
+<body>
+    <main id="g20" class="has-insets has-foot" aria-label="G20, painel de instrumentos">
+        <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
+        <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-left" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-right" aria-hidden="true"></div>
+        <div id="g20-gauges"></div>
+        <div class="g20-scrim" aria-hidden="true"></div>
+        <time id="g20-clock">--</time>
+        <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
+        <span id="g20-mode">--</span>
+        <strong id="g20-gear">--</strong>
+        <svg class="g20-route-frame" width="640" height="150" viewBox="0 0 640 150" aria-hidden="true">
+            <defs>
+                <linearGradient id="g20-route-edge" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".55" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity=".95"/></linearGradient>
+                <linearGradient id="g20-route-tint"><stop class="is-primary" stop-opacity=".75"/><stop class="is-deep" offset=".22" stop-opacity=".6"/><stop class="is-deep" offset=".5" stop-opacity="0"/></linearGradient>
+                <linearGradient id="g20-route-light" gradientUnits="userSpaceOnUse" x1="50" x2="590"><stop class="is-light"/><stop class="is-primary" offset=".45"/><stop class="is-primary" offset="1" stop-opacity=".15"/></linearGradient>
+            </defs>
+            <path class="g20-route-plate" d="M104 20Q320 14 536 20C558 20.5 569 28 575 42L597 104C604 124 594 133 574 134Q320 141 66 134C46 133 36 124 43 104L65 42C71 28 82 20.5 104 20Z"/>
+            <path fill="url(#g20-route-tint)" d="M104 20Q320 14 536 20C558 20.5 569 28 575 42L597 104C604 124 594 133 574 134Q320 141 66 134C46 133 36 124 43 104L65 42C71 28 82 20.5 104 20Z"/>
+            <path class="g20-route-edge" d="M104 20Q320 14 536 20C558 20.5 569 28 575 42L597 104C604 124 594 133 574 134Q320 141 66 134C46 133 36 124 43 104L65 42C71 28 82 20.5 104 20Z"/>
+            <path class="g20-route-glow" pathLength="1" d="M59 112C56 121 61 125.5 72 126Q320 133 568 126C579 125.5 584 121 581 112"/><path class="g20-route-light" pathLength="1" d="M59 112C56 121 61 125.5 72 126Q320 133 568 126C579 125.5 584 121 581 112"/>
+        </svg>
+        <div id="g20-tbt" aria-label="Navegação"></div>
+        <div class="g20-axles">
+            <svg id="g20-wheels" width="34" height="50" viewBox="0 0 40 58" aria-hidden="true">
+                <path class="g20-body" d="M12 8Q20 1 28 8V51Q20 57 12 51Z"/><path class="g20-shaft" d="M20 11V47"/>
+                <path class="g20-axle is-front" d="M6 11H34"/><path class="g20-axle is-rear" d="M6 47H34"/>
+                <path class="g20-axle is-front is-tyre" d="M4 5V17M36 5V17"/><path class="g20-axle is-rear is-tyre" d="M4 41V53M36 41V53"/>
+            </svg>
+            <b id="g20-traction"></b>
+        </div>
+        <span id="g20-temps" class="g20-tray"></span>
+        <span id="g20-propulsion" class="g20-tray">--</span>
+        <span id="g20-regen" class="g20-tray"></span>
+        <span id="g20-kw">-- kW</span>
+        <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
+        <section id="g20-aside" aria-label="Potência e rotação">
+            <div class="g20-aside-power"><strong id="g20-aside-percent">--</strong><span>%</span></div>
+            <div class="g20-aside-rpm"><strong id="g20-aside-rpm">--</strong><span>rpm<small>x1000</small></span></div>
+        </section>
+        <section id="g20-menu" aria-label="Menu" hidden></section>
+        <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
+        <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+    </main>
+    <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/g20-geometry.js" defer></script>
+    <script src="./src/g20-gauges.js" defer></script>
+    <script src="./src/g20-colors.js" defer></script>
+    <script src="./src/g20-menu.js" defer></script>
+    <script src="./src/g20-status.js" defer></script>
+    <script src="./src/g20.js" defer></script>
+    <script src="./src/g20-demo.js" defer></script>
+</body>
+</html>

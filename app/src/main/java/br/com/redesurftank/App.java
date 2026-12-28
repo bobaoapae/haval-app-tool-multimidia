@@ -17,6 +17,14 @@ public class App extends Application {
     private static Context deviceProtectedContext;
     /** 1 = binds before Android Auto, 2 = process already up, leave it. */
     private volatile int earlyMountResult;
+    /** The first mount attempt and its retries are over (or auto-mount is off). */
+    private static volatile boolean aaMountSettled;
+    /** Process started before the boot completed (the early-start listener, see below). */
+    private boolean startedBeforeBoot;
+    private long attachStartElapsedMs;
+    private long attachEndElapsedMs;
+    private static final java.util.concurrent.atomic.AtomicBoolean startupRan =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     public static Application getApplication() {
         return sApplication;
@@ -40,26 +48,86 @@ public class App extends Application {
         // queued when Android Auto opened the stock APK (~13 s). This call
         // runs on the main thread as the process is created (~11 s).
         sApplication = this;
+        attachStartElapsedMs = android.os.SystemClock.elapsedRealtime();
+        startedBeforeBoot = !isBootCompleted();
         deviceProtectedContext = createDeviceProtectedStorageContext();
+        boolean autoMount = false;
+        // The main thread's StrictMode policy throws NetworkOnMainThreadException on any socket,
+        // loopback included, so this call always returned 0 and the mount waited for the
+        // background retry (car 2026-12-06: attach 9.67-10.00 s, mount by the retry at 10.42 s).
+        android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.getThreadPolicy();
         try {
-            if (autoMountEnabled()) {
+            autoMount = autoMountEnabled();
+            if (autoMount) {
+                android.os.StrictMode.setThreadPolicy(
+                        new android.os.StrictMode.ThreadPolicy.Builder(policy).permitNetwork().build());
                 earlyMountResult = mountAndroidAutoThroughLocalTelnet();
             }
         } catch (Throwable ignored) {
             earlyMountResult = 0;
+        } finally {
+            android.os.StrictMode.setThreadPolicy(policy);
         }
-        android.util.Log.e("ImpulseAaEarly", "attach mount=" + earlyMountResult);
+        aaMountSettled = !autoMount || earlyMountResult == 1 || earlyMountResult == 2
+                || earlyMountResult == -1;
+        attachEndElapsedMs = android.os.SystemClock.elapsedRealtime();
+        android.util.Log.e("ImpulseAaEarly", "attach mount=" + earlyMountResult
+                + " beforeBoot=" + startedBeforeBoot);
     }
 
     @Override
     public void onCreate() {
         super.onCreate();
         sApplication = this;
+        // After the Android Auto mount: CarPlay's processes start later (~14-15 s), and its helper
+        // copy is too slow for the main thread.
+        if (getPackageName().equals(Application.getProcessName())) {
+            new Thread(() -> br.com.redesurftank.havalshisuku.managers.CarPlayEarlyMount.runAtStart(
+                    getDeviceProtectedContext()), "carplay-early-mount").start();
+        }
+        if (!aaMountSettled) {
+            new Thread(() -> {
+                try {
+                    mountAndroidAutoAsEarlyAsShizukuAllows();
+                } finally {
+                    aaMountSettled = true;
+                }
+            }, "aa-early-mount").start();
+        }
+        if (startedBeforeBoot) {
+            // Started by EarlyStartListenerService at system ready, only so the mount above runs
+            // before Android Auto starts. Everything else keeps its old timing: the boot
+            // broadcast (BootReceiver) runs it, or this watcher if that broadcast never comes.
+            waitForBootThenStart();
+            return;
+        }
+        runStartup("process_start");
+    }
+
+    /** runStartup has run (storage and logging are usable). */
+    public static boolean isStartupDone() {
+        return startupRan.get();
+    }
+
+    /** The AA early mount and its retries are over; boot work that competes with it can go. */
+    public static boolean isAaMountSettled() {
+        return aaMountSettled;
+    }
+
+    /**
+     * The start-up that used to run in onCreate. Runs once per process: at process start, or for
+     * an early-started process when the boot completes. BootReceiver calls this on every boot
+     * broadcast; after the first run it is a no-op.
+     */
+    public static void runDeferredStartup(String reason) {
+        Application app = sApplication;
+        if (app instanceof App) ((App) app).runStartup(reason);
+    }
+
+    private void runStartup(String reason) {
+        if (!startupRan.compareAndSet(false, true)) return;
         br.com.redesurftank.havalshisuku.utils.SessionApkCache.clear(
                 getCacheDir(), getExternalFilesDir(null));
-        if (earlyMountResult != 1 && earlyMountResult != 2) {
-            new Thread(this::mountAndroidAutoAsEarlyAsShizukuAllows, "aa-early-mount").start();
-        }
         if (BuildConfig.DEBUG) {
             // This process is directBootAware. WebView reads credential storage and
             // throws before the user is unlocked, which used to kill the process
@@ -69,10 +137,21 @@ public class App extends Application {
             } catch (Throwable ignored) {
             }
         }
+        br.com.redesurftank.havalshisuku.diagnostics.MainThreadStallMonitor.start();
         ClusterPersistentEventLogger.logText(
                 "app_start",
                 "versionCode=" + BuildConfig.VERSION_CODE + " versionName=" + BuildConfig.VERSION_NAME
         );
+        java.util.Map<String, Object> mount = new java.util.LinkedHashMap<>();
+        mount.put("result", earlyMountResult);
+        mount.put("beforeBoot", startedBeforeBoot);
+        mount.put("processStartMs", android.os.Process.getStartElapsedRealtime());
+        mount.put("attachStartMs", attachStartElapsedMs);
+        mount.put("attachEndMs", attachEndElapsedMs);
+        mount.put("startupMs", android.os.SystemClock.elapsedRealtime());
+        mount.put("startupReason", reason);
+        ClusterPersistentEventLogger.log("aa_early_mount", mount);
+        br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager.start(this);
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.ensureDefaultDesktopShortcuts();
 
         // Before ForegroundService / cluster projector start: if the active theme is
@@ -91,6 +170,34 @@ public class App extends Application {
         context.startForegroundService(serviceIntent);
     }
 
+    /** Fallback for an early start: run the start-up when sys.boot_completed turns 1. */
+    private void waitForBootThenStart() {
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            long deadline = android.os.SystemClock.elapsedRealtime() + 180_000L;
+            while (!startupRan.get() && !isBootCompleted()
+                    && android.os.SystemClock.elapsedRealtime() < deadline) {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException stopped) {
+                    break;
+                }
+            }
+            main.post(() -> runStartup("boot_completed_watch"));
+        }, "boot-wait").start();
+    }
+
+    private static boolean isBootCompleted() {
+        try {
+            Object value = Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class)
+                    .invoke(null, "sys.boot_completed");
+            return "1".equals(value);
+        } catch (Throwable unknown) {
+            return true; // can't tell: behave exactly as before
+        }
+    }
+
     /**
      * @return 1 when the binds landed before Android Auto started, 2 when the
      *         process was already up (do not swap under it), -1 when the staged
@@ -107,7 +214,10 @@ public class App extends Application {
             // "app-only" while "Mapa no cluster" is off: the D0 fit needs the App patch,
             // the map Service is opt-in.
             String mode = clusterServiceEnabled() ? "" : " app-only";
-            String output = telnet.executeCommand("sh " + script.getAbsolutePath() + mode, 3000);
+            // Read until the script's end marker: executeCommand stopped at telnetd's login
+            // prompt and returned "" before the script ran (result 0 on every boot).
+            String output = telnet.executeUntilMarker(
+                    "sh " + script.getAbsolutePath() + mode, "AA_EARLY_MOUNT_DONE", 3000);
             if (output == null) return 0;
             if (output.contains("MOUNT_EARLY")) return 1;
             if (output.contains("MOUNT_LATE")) return 2;

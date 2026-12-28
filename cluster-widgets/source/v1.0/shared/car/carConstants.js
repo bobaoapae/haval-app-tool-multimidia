@@ -8,6 +8,10 @@
 export const KEYS = {
     // Physical Car CAN values
     VEHICLE_SPEED: "car.basic.vehicle_speed",
+    LEFT_TURN_LIGHT: "car.basic.left_turn_light_status",
+    RIGHT_TURN_LIGHT: "car.basic.right_turn_light_status",
+    HAZARD_LIGHT: "car.basic.hazard_light_status",
+    STEERING_ANGLE: "car.basic.steering_wheel_angle",
     ENGINE_SPEED: "car.basic.engine_speed",
     INSTANT_FUEL_CONSUMPTION: "car.basic.instant_fuel_consumption",
     TOTAL_ODOMETER: "car.basic.total_odometer",
@@ -56,6 +60,8 @@ export const KEYS = {
     APP_NAVIGATION_DIRECTIONS: "app.navigation.directions",
     APP_NAVIGATION_RADAR: "app.navigation.radar",
     APP_ANDROID_AUTO_SESSION: "app.androidauto.session",
+    // CarPlay's link, same active/stopped values (additive, v1).
+    APP_CARPLAY_SESSION: "app.carplay.session",
     
     // Media & Telephony
     APP_MEDIA_STATE: "app.media.state",

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VectorGT</title>
+    <link rel="stylesheet" href="./../G20/src/g20.css">
+    <link rel="stylesheet" href="./src/vector.css">
+    <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
+    <link rel="stylesheet" href="./src/navigation.css">
+</head>
+<body>
+    <main id="g20" data-theme="VectorGT" class="has-insets no-odometer" aria-label="VectorGT, painel de instrumentos">
+        <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
+        <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
+        <div class="vector-outer-right" aria-hidden="true"></div>
+        <div class="vector-wall" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-left" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-right" aria-hidden="true"></div>
+        <div class="g20-lens" aria-hidden="true"></div>
+        <div id="g20-gauges"></div>
+        <div class="glass-flare left" aria-hidden="true"></div>
+        <div class="glass-flare right" aria-hidden="true"></div>
+        <div id="vector-gt"><span>km/h</span></div>
+        <div class="g20-head">
+            <span id="vector-temperatures">
+                <svg id="vector-ambient" viewBox="0 0 32 32" role="img" aria-label="Temperatura externa">
+                    <path d="M2 25L12 7L22 25ZM18 17L22 10L30 25H25M8 15L11 17L14 14L17 16"/>
+                </svg><span id="g20-outside">--</span><span id="vector-cabin" hidden>
+                    <svg viewBox="0 0 32 32" role="img" aria-label="Temperatura interna">
+                        <circle cx="15" cy="9" r="5"/>
+                        <path d="M4 27V24Q4 17 14 17H17M22 18Q27 20 27 25V27M9 27L27 9"/>
+                    </svg><span id="vector-inside">--</span>
+                </span>
+            </span>
+            <time id="g20-clock">--</time>
+            <strong id="g20-gear">--</strong>
+            <span id="g20-mode">--</span>
+            <span id="g20-propulsion">--</span>
+        </div>
+        <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
+        <div id="g20-tbt" aria-label="Navegação">
+            <div class="route-notch" aria-hidden="true"></div>
+        </div>
+        <section id="g20-menu" data-speed-view="Velocidade" data-hide-tires="true" data-hide-media="true" aria-label="Menu" hidden></section>
+        <svg id="ev-hint" viewBox="0 0 40 40" role="img">
+            <g class="ev-leaf" aria-label="Consumo econômico">
+                <path fill="currentColor" d="M8 30C-1 8 21 11 36 3C35 25 27 37 12 32Q20 21 29 14Q16 21 8 30Z"/>
+                <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 36Q11 26 21 21"/>
+            </g>
+            <g class="ev-lift" aria-label="Alivie o acelerador">
+                <defs>
+                    <radialGradient id="dry-glow">
+                        <stop stop-color="#ff4427" stop-opacity=".9"/>
+                        <stop offset="1" stop-color="#ff2600" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <circle cx="20" cy="20" r="20" fill="url(#dry-glow)"/>
+                <path fill="currentColor" d="M8 30Q3 22 8 12L10 15Q14 9 23 8L21 12L34 6Q37 15 31 24L29 20L26 30L23 27Q20 34 11 32Z"/>
+                <path fill="none" stroke="#601315" stroke-width="1.6" d="M9 31L30 11M16 24L15 16M20 21L26 20"/>
+                <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 36L10 30"/>
+            </g>
+        </svg>
+        <div class="card-position" aria-hidden="true">
+            <i><b>OEM</b></i><i><b>MENU</b></i><i><b>SERVIÇOS</b></i>
+        </div>
+        <section id="drive-reading" aria-label="Indicador do modo de condução">
+            <div><strong>--</strong><span></span></div>
+            <small></small>
+        </section>
+        <span id="vector-power"><b><span class="power-value">--</span><span class="power-unit">%</span></b><small>-- kW</small></span>
+        <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
+        <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
+        <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+        <aside id="vector-services" hidden>
+            <div class="service-detail" hidden><small></small><strong></strong><span></span><em></em>
+                <div class="caller-avatar" hidden>
+                    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="23" r="12"/><path d="M7 60Q7 40 32 40T57 60Z"/></svg>
+                    <img alt="" hidden>
+                </div>
+                <div class="media-cover" aria-hidden="true" hidden><span>♫</span><img alt="" hidden></div>
+                <div class="media-progress" aria-hidden="true" hidden><i></i></div>
+            </div>
+            <div class="service-list">
+                <div><b>01</b><span>A/C</span></div>
+                <div><b>02</b><span>Mídia</span></div>
+                <div><b>03</b><span>Telefone</span></div>
+            </div>
+        </aside>
+        <div id="speed-hint" hidden>Pressione OK para alternar os modos</div>
+        <div id="vector-picker" hidden>
+            <strong>Normal</strong><strong>Lateral</strong>
+            <small>↑ ↓ prévia · OK</small>
+        </div>
+    </main>
+    <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/navigation.js" defer></script>
+    <script src="./src/rails.js" defer></script>
+    <script src="./src/profiles.js" defer></script>
+    <script src="./src/picker.js" defer></script>
+    <script src="./../G20/src/g20-menu.js" defer></script>
+    <script src="./src/content.js" defer></script>
+    <script src="./src/services.js" defer></script>
+    <script src="./src/footer.js" defer></script>
+    <script src="./../G20/src/g20.js" defer></script>
+    <script src="./../G20/src/g20-demo.js" defer></script>
+    <script src="./src/vector-demo.js" defer></script>
+</body>
+</html>

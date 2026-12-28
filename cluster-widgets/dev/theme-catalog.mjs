@@ -3,7 +3,7 @@ import path from 'node:path';
 
 function readTag(xml, tagName, fallback = '') {
   const match = xml.match(new RegExp(`<${tagName}>([\\s\\S]*?)</${tagName}>`, 'i'));
-  return match ? match[1].trim() : fallback;
+  return match ? match[1].trim().replaceAll('&amp;', '&') : fallback;
 }
 
 function toWebPath(...segments) {
@@ -23,6 +23,9 @@ function listDirectories(parentPath) {
 
 const themeLabOverrides = new Map([
   ['source/v1.0/ApexGT', { keyboard: 'none', telemetry: 'injected' }],
+  ['source/v1.0/VectorGT', { keyboard: 'none', telemetry: 'injected' }],
+  ['source/v1.0/RR', { keyboard: 'none', telemetry: 'injected' }],
+  ['source/v1.0/G20', { keyboard: 'none', telemetry: 'injected' }],
 ]);
 
 function readTheme(directory, relativeDirectory, kind, preferredEntry) {

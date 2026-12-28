@@ -382,6 +382,50 @@ async function initialize() {
   }
 }
 
+const signalForm = document.querySelector('#signal-panel form');
+const signalChannel = signalForm.elements.namedItem('channel');
+const signalKey = signalForm.elements.namedItem('key');
+const signalValue = signalForm.elements.namedItem('value');
+const signalResult = signalForm.querySelector('output');
+
+function updateSignalFields() {
+  signalKey.disabled = signalChannel.value === 'onCardChanged';
+  signalValue.disabled = signalChannel.value === 'onKeyEvent';
+  signalKey.placeholder = {
+    onDataChanged: 'car.basic.vehicle_speed',
+    control: 'maxauto',
+    onKeyEvent: 'ENTER',
+  }[signalChannel.value] ?? '';
+  signalValue.placeholder = signalKey.disabled ? '0, 1 ou 3' : 'Valor JSON ou texto';
+}
+signalChannel.addEventListener('change', updateSignalFields);
+signalForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const child = elements.frame.contentWindow;
+  const channel = signalChannel.value;
+  const key = signalKey.value.trim();
+  const raw = signalValue.value.trim();
+  let value = raw;
+  try { value = JSON.parse(raw); } catch { /* Plain text is a valid payload. */ }
+  if (channel !== 'onCardChanged' && !key) {
+    signalResult.textContent = 'Informe uma chave ou tecla.';
+    return;
+  }
+  if (channel === 'onCardChanged' && ![0, 1, 3].includes(value)) {
+    signalResult.textContent = 'Use 0, 1 ou 3 para o card.';
+    return;
+  }
+  try {
+    if (channel === 'onDataChanged' || channel === 'control') child[channel](key, value);
+    else if (channel === 'onKeyEvent') child.onKeyEvent(key.toUpperCase());
+    else if (channel === 'onCardChanged') child.onCardChanged(value);
+    signalResult.textContent = 'Enviado ao tema em prévia.';
+  } catch {
+    signalResult.textContent = 'O tema em prévia ainda não aceita este canal.';
+  }
+});
+updateSignalFields();
+
 elements.select.addEventListener('change', () => {
   loadTheme(themes.find((theme) => theme.id === elements.select.value));
 });
@@ -396,6 +440,9 @@ elements.open.addEventListener('click', () => {
 for (const button of elements.panelButtons) {
   button.addEventListener('click', () => {
     activeHarnessPanel = activeHarnessPanel === button.dataset.panel ? null : button.dataset.panel;
+    if (activeHarnessPanel) {
+      elements.frame.contentDocument?.getElementById(activeHarnessPanel)?.classList.remove('minimized');
+    }
     syncHarnessPanels();
     focusFrame();
   });

@@ -30,19 +30,31 @@ object OsmRoadStore {
      * (~30-55 s), 42 x 502; from the PC the same day overpass-api.de took 53 s, the others
      * timed out. So overpass-api.de goes first, and a server that times out is skipped for
      * [DEAD_MS] instead of costing 30 s on every request.
+     * 2026-12-07: z.overpass-api.de (a back-end of the same service) added: the main name and
+     * lz4 answered 502 while it answered, and private.coffee answered in 3 s. The server that
+     * last answered is tried first (see [fetch]).
      */
     private val ENDPOINTS = listOf(
         "https://overpass-api.de/api/interpreter" to 100_000,
+        "https://z.overpass-api.de/api/interpreter" to 100_000,
         "https://overpass.private.coffee/api/interpreter" to 30_000,
         "https://overpass.kumi.systems/api/interpreter" to 30_000
     )
+    @Volatile private var lastGood: String? = null
     /** A server that timed out or dropped the connection is skipped this long (not on a 5xx: that is load). */
     private const val DEAD_MS = 15 * 60_000L
     private val deadUntil = ConcurrentHashMap<String, Long>()
     /** Tiles a background download is fetching now: the view waits for them instead of asking again. */
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private const val TTL_MS = 30L * 24 * 3600 * 1000
+    /**
+     * After a failure on every server the next try waits this long, doubling to [RETRY_MS] while
+     * it keeps failing. The 2026-12-05 road trip: 53% of the requests failed within seconds (502
+     * and "remark": busy servers, not a dead link), so a flat 30 s left the map out for minutes.
+     */
+    private const val RETRY_BASE_MS = 10_000L
     private const val RETRY_MS = 30_000L
+    @Volatile private var failures = 0
     /** A server that answered 429 (too many requests) is skipped this long. */
     private const val RATE_LIMIT_MS = 5 * 60_000L
     private const val CONNECT_TIMEOUT_MS = 15_000
@@ -51,12 +63,23 @@ object OsmRoadStore {
     @Volatile private var lastOutcome = ""
 
     /** The roads round a point, whether every tile there is loaded (else the view isn't whole), and how many are. */
-    class Near(val roads: List<OsmRoad>, val complete: Boolean, val loaded: Int = 0, val total: Int = 0)
+    class Near(val roads: List<OsmRoad>, val complete: Boolean, val loaded: Int = 0, val total: Int = 0, val nearComplete: Boolean = complete)
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "OsmRoadStore") }
     /** The region download runs apart, so it never holds up the tiles the view needs now. */
     private val background = Executors.newSingleThreadExecutor { r -> Thread(r, "OsmRoadPrefetch") }
     @Volatile private var prefetching = false
+    /**
+     * The area ahead has its own thread and its own flag (owner, 2026-12-06): the region round a
+     * stop (200+ tiles, 20+ min) held the one background thread, and the road ahead was refused
+     * for 22 and 24 min of a 139 km trip, 93% of that distance with no map.
+     */
+    private val aheadExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "OsmRoadAhead") }
+    @Volatile private var aheadRunning = false
+    /** The car is on the move: a parked region's download gives way (see [prefetch]). */
+    @Volatile private var driving = false
+    /** Most tiles in one request ahead (nearest first): the answer takes ~40 s however many. */
+    private const val MAX_AHEAD_TILES = 16
     /** Pause between region blocks: the public servers are shared. */
     private const val PREFETCH_PAUSE_MS = 3_000L
     private val tiles = ConcurrentHashMap<String, List<OsmRoad>>()
@@ -76,32 +99,57 @@ object OsmRoadStore {
     private val queued = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var retryAfterMs = 0L
 
+    /** [tile] from disk when there and not older than [TTL_MS]; null otherwise (or unreadable). */
+    private fun diskTile(tile: OsmRoads.Tile): List<OsmRoad>? = runCatching {
+        file(tile).takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() < TTL_MS }
+            ?.readText()?.takeIf { OsmRoads.cacheOk(it) }?.let { OsmRoads.parse(it) }
+    }.getOrNull()
+
+    /** The car is on the move (or not): a region download for a stop gives way while it is. Any thread. */
+    fun setDriving(on: Boolean) { driving = on }
+
     /**
      * Roads of the tiles already loaded round the point (each road once); missing tiles are
-     * queued together and [onLoaded] runs (on the store's thread) when they arrive.
+     * queued together and [onLoaded] runs (on the store's thread) when they arrive. [required]:
+     * the tiles the view needs to be whole (its drawn window, see [OsmRoads.windowTiles]); the
+     * default is every tile within [radiusM]. Only the required ones are asked for and counted.
+     * [keep]: the tiles that keep an already shown map up ([Near.nearComplete]; default [required]).
      */
-    fun roadsNear(lat: Double, lon: Double, radiusM: Double, onLoaded: () -> Unit): Near {
+    fun roadsNear(
+        lat: Double,
+        lon: Double,
+        radiusM: Double,
+        required: List<OsmRoads.Tile>? = null,
+        keep: List<OsmRoads.Tile>? = null,
+        onLoaded: () -> Unit
+    ): Near {
         val seen = HashSet<Long>()
         val out = ArrayList<OsmRoad>()
         val missing = ArrayList<OsmRoads.Tile>()
         val now = System.currentTimeMillis()
-        for (tile in OsmRoads.tilesAround(lat, lon, radiusM)) {
-            val roads = tiles[tile.key]
-            if (roads == null) {
-                if (queued.add(tile.key)) missing += tile
-                continue
-            }
+        val around = OsmRoads.tilesAround(lat, lon, radiusM)
+        val need = required ?: around
+        // Tiles already on the car are read right here, not queued: behind a download on the
+        // store's one thread they stayed missing for its whole ~40 s (17 of the 40 map drops of
+        // the 2026-12-05 road trip had every tile on disk).
+        for (tile in need) {
+            if (tiles.containsKey(tile.key)) continue
+            diskTile(tile)?.let { tiles[tile.key] = it }
+        }
+        for (tile in around) {
+            val roads = tiles[tile.key] ?: continue
             lastUse[tile.key] = now
             for (r in roads) if (seen.add(r.id)) out += r
         }
+        for (tile in need) if (!tiles.containsKey(tile.key) && queued.add(tile.key)) missing += tile
         if (now - useSavedAtMs > USE_SAVE_EVERY_MS) {
             useSavedAtMs = now
             background.execute { runCatching { saveUse() } }
         }
         if (missing.isNotEmpty()) io.execute { load(missing, onLoaded) }
-        val around = OsmRoads.tilesAround(lat, lon, radiusM)
-        val loaded = around.count { tiles.containsKey(it.key) }
-        return Near(out, loaded == around.size, loaded, around.size)
+        val loaded = need.count { tiles.containsKey(it.key) }
+        val nearLoaded = (keep ?: need).all { tiles.containsKey(it.key) }
+        return Near(out, loaded == need.size, loaded, need.size, nearLoaded)
     }
 
     private fun load(wanted: List<OsmRoads.Tile>, onLoaded: () -> Unit) {
@@ -151,12 +199,12 @@ object OsmRoadStore {
      * when everything is there it costs a directory check. One region at a time: false when
      * one is still running (this one is not queued).
      */
-    fun prefetch(lat: Double, lon: Double, radiusM: Double, oneBox: Boolean = false): Boolean {
-        if (prefetching) return false
+    fun prefetch(lat: Double, lon: Double, radiusM: Double): Boolean {
+        if (prefetching || driving) return false
         prefetching = true
         background.execute {
             try {
-                prefetchRegion(lat, lon, radiusM, oneBox)
+                prefetchRegion(lat, lon, radiusM)
             } catch (t: Throwable) {
                 Log.w(TAG, "prefetch failed: ${t.message}")
             } finally {
@@ -166,8 +214,8 @@ object OsmRoadStore {
         return true
     }
 
-    /** [oneBox]: all missing tiles in one request (the small area ahead while driving), else 3x3 blocks. */
-    private fun prefetchRegion(lat: Double, lon: Double, radiusM: Double, oneBox: Boolean) {
+    /** The region in 3x3-tile blocks; stops between blocks once the car moves (the road ahead needs the servers). */
+    private fun prefetchRegion(lat: Double, lon: Double, radiusM: Double) {
         trim()
         val now = System.currentTimeMillis()
         val missing = OsmRoads.tilesAround(lat, lon, radiusM).filter { t ->
@@ -175,11 +223,13 @@ object OsmRoadStore {
             !(f.isFile && now - f.lastModified() < TTL_MS && OsmRoads.cacheOk(f.readText()))
         }
         if (missing.isEmpty()) return
-        val blocks = if (oneBox) listOf(missing) else missing.groupBy { Math.floorDiv(it.x, 3) to Math.floorDiv(it.y, 3) }.values
-        ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "start", "tiles" to missing.size, "blocks" to blocks.size, "ahead" to oneBox))
+        val blocks = missing.groupBy { Math.floorDiv(it.x, 3) to Math.floorDiv(it.y, 3) }.values
+        ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "start", "tiles" to missing.size, "blocks" to blocks.size, "ahead" to false))
         var done = 0
         var failed = 0
+        var yielded = false
         for (block in blocks) {
+            if (driving) { yielded = true; break }
             if (System.currentTimeMillis() < retryAfterMs) Thread.sleep((retryAfterMs - System.currentTimeMillis()).coerceIn(0L, RETRY_MS))
             val started = SystemClock.elapsedRealtime()
             block.forEach { inFlight += it.key }
@@ -196,16 +246,76 @@ object OsmRoadStore {
                 val own = OsmRoads.inTile(roads, tile)
                 file(tile).writeText(OsmRoads.toJson(own))
                 lastUse[tile.key] = System.currentTimeMillis()
-                // The area ahead goes straight into memory (the view may be waiting on it, see
-                // [inFlight]); a parked region only refreshes what is already shown.
-                if (oneBox || tiles.containsKey(tile.key)) tiles[tile.key] = own
+                // A parked region only refreshes what is already shown.
+                if (tiles.containsKey(tile.key)) tiles[tile.key] = own
             }
             done++
             trace(true, block.size, roads.size, SystemClock.elapsedRealtime() - started)
             Thread.sleep(PREFETCH_PAUSE_MS)
         }
-        ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "end", "blocks_ok" to done, "blocks_failed" to failed))
+        ClusterPersistentEventLogger.log(
+            "hud_map_prefetch",
+            mapOf("state" to "end", "blocks_ok" to done, "blocks_failed" to failed, "yielded" to yielded)
+        )
         saveUse()
+    }
+
+    /**
+     * The road ahead (owner, 2026-12-06): downloads what is missing of [wanted] (the corridor
+     * ahead of the car, nearest first) on its own thread, as ONE request of at most
+     * [MAX_AHEAD_TILES] tiles, and puts the tiles in memory, valid ones already on disk too.
+     * False when a run is still going (ask again later); it does nothing while the servers are
+     * backing off, and nothing when every tile is already here.
+     */
+    fun prefetchTiles(wanted: List<OsmRoads.Tile>): Boolean {
+        if (aheadRunning) return false
+        aheadRunning = true
+        aheadExecutor.execute {
+            try {
+                fetchAhead(wanted)
+            } catch (t: Throwable) {
+                Log.w(TAG, "ahead failed: ${t.message}")
+            } finally {
+                aheadRunning = false
+            }
+        }
+        return true
+    }
+
+    private fun fetchAhead(wanted: List<OsmRoads.Tile>) {
+        val now = System.currentTimeMillis()
+        val missing = ArrayList<OsmRoads.Tile>()
+        for (tile in wanted) {
+            if (tiles.containsKey(tile.key)) continue
+            val cached = diskTile(tile)
+            if (cached != null) {
+                tiles[tile.key] = cached
+                lastUse[tile.key] = now
+            } else {
+                missing += tile
+            }
+        }
+        // The view may be fetching some already ([inFlight]); the servers may be backing off.
+        val block = missing.filter { it.key !in inFlight }.take(MAX_AHEAD_TILES)
+        if (block.isEmpty() || now < retryAfterMs) return
+        ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "start", "tiles" to block.size, "blocks" to 1, "ahead" to true))
+        val started = SystemClock.elapsedRealtime()
+        block.forEach { inFlight += it.key }
+        val json = try { fetch(block) } finally { block.forEach { inFlight -= it.key } }
+        if (json == null) {
+            trace(false, block.size, 0, SystemClock.elapsedRealtime() - started)
+            ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "end", "blocks_ok" to 0, "blocks_failed" to 1))
+            return
+        }
+        val roads = OsmRoads.parse(json)
+        for (tile in block) {
+            val own = OsmRoads.inTile(roads, tile)
+            file(tile).writeText(OsmRoads.toJson(own))
+            lastUse[tile.key] = System.currentTimeMillis()
+            tiles[tile.key] = own
+        }
+        trace(true, block.size, roads.size, SystemClock.elapsedRealtime() - started)
+        ClusterPersistentEventLogger.log("hud_map_prefetch", mapOf("state" to "end", "blocks_ok" to 1, "blocks_failed" to 0))
     }
 
     /**
@@ -276,7 +386,7 @@ object OsmRoadStore {
             val now = System.currentTimeMillis()
             // All skipped (dead or rate-limited): try them anyway rather than give up.
             val skipAny = ENDPOINTS.any { (url, _) -> now >= (limitedUntil[url] ?: 0L) && now >= (deadUntil[url] ?: 0L) }
-            for ((url, timeout) in ENDPOINTS) {
+            for ((url, timeout) in ENDPOINTS.sortedByDescending { it.first == lastGood }) {
                 val host = URL(url).host.substringBefore('.').let { if (it == "overpass") URL(url).host.split('.')[1] else it }
                 if (skipAny && System.currentTimeMillis() < (limitedUntil[url] ?: 0L)) {
                     outcomes += "$host:limited"
@@ -292,10 +402,13 @@ object OsmRoadStore {
                 if (outcome in DEAD_OUTCOMES) deadUntil[url] = System.currentTimeMillis() + DEAD_MS
                 if (json != null) {
                     deadUntil.remove(url)
+                    failures = 0
+                    lastGood = url
                     return json
                 }
             }
-            retryAfterMs = System.currentTimeMillis() + RETRY_MS
+            failures++
+            retryAfterMs = System.currentTimeMillis() + minOf(RETRY_MS, RETRY_BASE_MS shl (failures - 1).coerceAtMost(4))
             return null
         } finally {
             lastOutcome = outcomes.joinToString(",")

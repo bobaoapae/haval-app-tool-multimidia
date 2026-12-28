@@ -40,6 +40,18 @@ class ThemeManager private constructor(val context: Context) {
         /** Legacy Sport packages stay outside v1.0 and are accepted only through the pinned allowlist below. */
         const val TRUSTED_LEGACY_SPORT_REPO_URL = "https://github.com/bobaoapae/haval-app-tool-multimidia/tree/preview/cluster-widgets/Themes"
         const val CURRENT_CONTRACT_VERSION = "v1.0"
+        private const val MAX_THEME_THUMBNAILS = 5
+
+        /** `<mapSides>`: only "soft" changes anything; any other value keeps the black sides. */
+        internal fun parseSoftMapSides(raw: String): Boolean = raw.trim().equals("soft", ignoreCase = true)
+
+        /** File names in `<thumbnails>`: comma-separated, plain names in the theme's own folder only. */
+        internal fun parseThumbnailNames(raw: String): List<String> =
+            raw.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith(".") && '/' !in it && '\\' !in it }
+                .distinct()
+                .take(MAX_THEME_THUMBNAILS)
 
         private data class TrustedLegacySportMetadata(
             val name: String,
@@ -82,6 +94,18 @@ class ThemeManager private constructor(val context: Context) {
             }
         }
 
+        // GitHub Contents provides no publication time. New folders precede the
+        // known releases. Keep these in most recently published package order.
+        private val releaseOrder = listOf("vectorgt", "g20", "apexgt", "minimalist", "default")
+
+        internal fun orderForDisplay(themes: List<ThemeMetadata>, selected: String): List<ThemeMetadata> =
+            themes.sortedWith(
+                compareByDescending<ThemeMetadata> { it.name == selected }
+                    .thenBy { isDeprecatedTheme(it) }
+                    .thenBy { releaseOrder.indexOf(it.folderName.lowercase()) }
+                    .thenBy { it.name.lowercase() }
+            )
+
         internal fun isTrustedLegacySportCatalogEntry(metadata: ThemeMetadata): Boolean {
             val expected = TRUSTED_LEGACY_SPORT_METADATA[metadata.folderName.lowercase()]
                 ?: return false
@@ -91,12 +115,31 @@ class ThemeManager private constructor(val context: Context) {
                 metadata.contractVersion.equals("legacy", ignoreCase = true)
         }
 
+        /**
+         * The two Sport Colors themes are kept only for those who still use them. The catalog
+         * entry carries contractVersion "legacy", but an installed copy's own theme.xml has no
+         * contract at all, so the folder and the name decide here, not the catalog fields.
+         */
+        internal fun isDeprecatedTheme(metadata: ThemeMetadata): Boolean =
+            isTrustedLegacySportCatalogEntry(metadata) ||
+                TRUSTED_LEGACY_SPORT_METADATA[metadata.folderName.lowercase()]?.name == metadata.name
+
         internal fun defaultRepositoryUrlFor(metadata: ThemeMetadata): String =
             if (isTrustedLegacySportCatalogEntry(metadata)) {
                 TRUSTED_LEGACY_SPORT_REPO_URL
             } else {
                 THEME_REPO_URL
             }
+    }
+
+    /**
+     * A plain file shipped inside an installed theme's folder (e.g. a settings preview
+     * named by <optionImages>), or null when the theme isn't installed, the name tries
+     * to leave the folder, or the file is missing.
+     */
+    fun getInstalledThemeFile(folderName: String, fileName: String): File? {
+        if (folderName.isBlank() || fileName.isBlank() || File(fileName).name != fileName) return null
+        return File(File(themesDir, folderName), fileName).takeIf { it.isFile }
     }
 
     fun getLocalThemes(): List<ThemeMetadata> {
@@ -108,7 +151,13 @@ class ThemeManager private constructor(val context: Context) {
             if (xmlFile.exists()) {
                 val metadata = parseThemeXml(xmlFile.inputStream(), dir.name, true)
                 if (metadata != null && isThemeSupported(metadata)) {
-                    results.add(metadata.copy(isLocal = true, isDownloaded = true))
+                    results.add(
+                        metadata.copy(
+                            isLocal = true,
+                            isDownloaded = true,
+                            thumbnails = metadata.thumbnails.filter { File(it).isFile }
+                        )
+                    )
                 }
             }
         }
@@ -158,12 +207,18 @@ class ThemeManager private constructor(val context: Context) {
                     "file:///android_asset/Default/thumbnail.png"
                 else -> ""
             }
-            parseThemeXml(inputStream, "Default", true)?.copy(
-                isLocal = true,
-                isDownloaded = true,
-                hasUpdate = false,
-                thumbnailUrl = thumbUrl
-            ) ?: fallbackDefaultTheme().copy(thumbnailUrl = thumbUrl)
+            val assetNames = context.assets.list("Default").orEmpty()
+            parseThemeXml(inputStream, "Default", true)?.let { parsed ->
+                parsed.copy(
+                    isLocal = true,
+                    isDownloaded = true,
+                    hasUpdate = false,
+                    thumbnailUrl = thumbUrl,
+                    thumbnails = parsed.thumbnails.map { File(it).name }
+                        .filter { it in assetNames }
+                        .map { "file:///android_asset/Default/$it" }
+                )
+            } ?: fallbackDefaultTheme().copy(thumbnailUrl = thumbUrl)
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing embedded assets/Default/theme.xml resource, falling back", e)
             fallbackDefaultTheme()
@@ -388,6 +443,7 @@ class ThemeManager private constructor(val context: Context) {
             var description = ""
             var version = ""
             var thumbnail = ""
+            var thumbnails = emptyList<String>()
             var mainFile = "index.html"
             var background = ""
             var x: Int? = null
@@ -395,6 +451,7 @@ class ThemeManager private constructor(val context: Context) {
             var width: Int? = null
             var height: Int? = null
             var decentralized = false
+            var softMapSides = false
             var minBridgeVersion: String? = null
             var contractVersion = ""
             val configurations = mutableListOf<ThemeConfig>()
@@ -411,6 +468,8 @@ class ThemeManager private constructor(val context: Context) {
             var configStateVar = ""
             var configOptions = ""
             var configGroup = ""
+            var configOptionImages = ""
+            var configDisabledWhen = ""
 
             var fuelMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 0, y = 520, width = 380, height = 200)
             var batteryMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1540, y = 520, width = 380, height = 200)
@@ -418,6 +477,7 @@ class ThemeManager private constructor(val context: Context) {
             var infoMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1320, y = 0, width = 600, height = 720)
             var topCenterMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 710, y = 0, width = 500, height = 67)
             var hasNativeMasks = false
+            var turnByTurn: br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn? = null
 
             while (parser.next() != XmlPullParser.END_DOCUMENT) {
                 val eventType = parser.eventType
@@ -429,6 +489,7 @@ class ThemeManager private constructor(val context: Context) {
                         "description" -> description = parser.nextText()
                         "version" -> version = parser.nextText()
                         "thumbnail" -> thumbnail = parser.nextText()
+                        "thumbnails" -> thumbnails = parseThumbnailNames(parser.nextText())
                         "mainFile" -> mainFile = parser.nextText()
                         "background" -> background = parser.nextText().trim()
                         "AppDefaultPosition" -> inAppDefaultPosition = true
@@ -447,6 +508,15 @@ class ThemeManager private constructor(val context: Context) {
                                 Log.w(TAG, "Ignoring <DisplayMode> in $folderName: needs name, x, y, width and height attributes")
                             }
                         }
+                        // Who draws the turn-by-turn card (docs/architecture/tbt-host-card.md).
+                        // Attributes for the same reason as DisplayMode above.
+                        "TurnByTurn" -> turnByTurn =
+                            br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn.fromAttributes(
+                                owner = parser.getAttributeValue(null, "owner"),
+                                x = parser.getAttributeValue(null, "x"),
+                                y = parser.getAttributeValue(null, "y"),
+                                scale = parser.getAttributeValue(null, "scale")
+                            )
                         "fuelMask", "batteryMask", "speedMask", "infoMask", "topCenterMask" -> {
                             hasNativeMasks = true
                             val enabled = (parser.getAttributeValue(null, "enabled") ?: "true").trim().lowercase() == "true"
@@ -479,13 +549,14 @@ class ThemeManager private constructor(val context: Context) {
                         "width" -> if (inAppDefaultPosition) width = parser.nextText().toIntOrNull()
                         "height" -> if (inAppDefaultPosition) height = parser.nextText().toIntOrNull()
                         "decentralized" -> decentralized = parser.nextText().trim().lowercase() == "true"
+                        "mapSides" -> softMapSides = parseSoftMapSides(parser.nextText())
                         "minBridgeVersion" -> minBridgeVersion = parser.nextText().trim()
                         "contractVersion" -> contractVersion = parser.nextText().trim()
 
                         "configurations" -> inConfigurations = true
                         "configuration" -> {
                             inConfiguration = true
-                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""
+                            configId = ""; configLabel = ""; configType = ""; configDefault = ""; configStateVar = ""; configOptions = ""; configGroup = ""; configOptionImages = ""; configDisabledWhen = ""
                         }
                         "id" -> if (inConfiguration) configId = parser.nextText().trim()
                         "label" -> if (inConfiguration) configLabel = parser.nextText().trim()
@@ -496,6 +567,10 @@ class ThemeManager private constructor(val context: Context) {
                         // Optional. Themes written before this existed simply omit it and
                         // land in the default "Geral" tab.
                         "group" -> if (inConfiguration) configGroup = parser.nextText().trim()
+                        // Optional preview picture per option; see ThemeConfig.optionImages.
+                        "optionImages" -> if (inConfiguration) configOptionImages = parser.nextText().trim()
+                        // Optional "id=value" on another setting; see ThemeConfig.disabledWhen.
+                        "disabledWhen" -> if (inConfiguration) configDisabledWhen = parser.nextText().trim()
                     }
                 } else if (eventType == XmlPullParser.END_TAG) {
                     when (tagName) {
@@ -505,7 +580,8 @@ class ThemeManager private constructor(val context: Context) {
                             inConfiguration = false
                             if (configId.isNotEmpty() && configStateVar.isNotEmpty()) {
                                 val opts = if (configOptions.isNotEmpty()) configOptions.split(",").map { it.trim() } else emptyList()
-                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup))
+                                val optImages = if (configOptionImages.isNotEmpty()) configOptionImages.split(",").map { it.trim() } else emptyList()
+                                configurations.add(ThemeConfig(configId, configLabel, configType, configDefault, configStateVar, opts, configGroup, optImages, configDisabledWhen))
                             }
                         }
                     }
@@ -519,6 +595,12 @@ class ThemeManager private constructor(val context: Context) {
                 File(File(themesDir, folderName), thumbnail).absolutePath
             } else {
                 thumbnail
+            }
+
+            val resolvedThumbnails = if (isLocal) {
+                thumbnails.map { File(File(themesDir, folderName), it).absolutePath }
+            } else {
+                thumbnails
             }
 
             val resolvedBackgroundAbs = if (isLocal && background.isNotEmpty()) {
@@ -538,6 +620,7 @@ class ThemeManager private constructor(val context: Context) {
                 description = description,
                 version = version,
                 thumbnailUrl = resolvedThumbnail,
+                thumbnails = resolvedThumbnails,
                 mainFile = mainFile,
                 folderName = folderName,
                 isLocal = isLocal,
@@ -546,13 +629,15 @@ class ThemeManager private constructor(val context: Context) {
                 width = width,
                 height = height,
                 decentralized = decentralized,
+                softMapSides = softMapSides,
                 minBridgeVersion = minBridgeVersion,
                 contractVersion = resolvedContractVersion,
                 configurations = configurations,
                 displayModes = displayModes,
                 background = background,
                 backgroundAbsolutePath = resolvedBackgroundAbs,
-                nativeMasks = nativeMasksConfig
+                nativeMasks = nativeMasksConfig,
+                turnByTurn = turnByTurn
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing theme.xml in $folderName", e)
@@ -717,6 +802,13 @@ class ThemeManager private constructor(val context: Context) {
                         metadata.thumbnailUrl
                     }
 
+                    // Only pictures the folder really has, straight from its listing.
+                    val downloadUrls = (0 until array.length()).map { array.getJSONObject(it) }
+                        .associate { it.getString("name") to it.optString("download_url", "") }
+                    val resolvedThumbnails = metadata.thumbnails.mapNotNull { name ->
+                        downloadUrls[name]?.takeIf { it.startsWith("https://") }
+                    }
+
                     var mainFileSha = ""
                     var mainFileSize = 0L
                     val mainFileName = metadata.mainFile.ifEmpty { "index.html" }
@@ -732,6 +824,7 @@ class ThemeManager private constructor(val context: Context) {
 
                     return@withContext metadata.copy(
                         thumbnailUrl = resolvedThumbnail,
+                        thumbnails = resolvedThumbnails,
                         remoteSha = mainFileSha,
                         remoteSize = mainFileSize
                     )

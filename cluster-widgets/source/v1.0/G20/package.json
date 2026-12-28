@@ -1,0 +1,10 @@
+{
+  "name": "haval-g20",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-geometry.mjs && node scripts/check-runtime.mjs && node scripts/check-package.mjs"
+  }
+}

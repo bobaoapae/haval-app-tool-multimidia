@@ -97,11 +97,8 @@ object HudArArrow {
     /** Real roundabout radius assumed for the progress estimate (m). A confirmar. */
     const val RB_RADIUS_M = 15f
 
-    // Destination flag, on the road beside the arrow's end.
-    /** From the ribbon's edge to the pole (world units). */
-    const val FLAG_GAP = 0.9f
-    /** Pole height (world units, drawn at the lateral scale of its depth). */
-    const val FLAG_H = 1.8f
+    /** Arriving: the checkered finish line's depth at the arrow's end (world units). */
+    const val FINISH_Z = 0.5f
 
     /**
      * Where the arrow sits on the HUD. CENTER: under the native speed, as computed. RIGHT:
@@ -165,13 +162,13 @@ object HudArArrow {
     const val MAP_HALF_M = 5f
     const val MAP_HEAD_L_M = 14f
     const val MAP_HEAD_HALF_M = 10f
-    const val MAP_FLAG_GAP_M = 1f
-    const val MAP_FLAG_H_M = 6f
     /**
-     * The pole stays at least this far (px) outside the drawn road or arrow head. A metre offset
-     * alone collapses into the centre of a road that has been widened to [MAP_MIN_PX].
+     * Arriving: the finish line's depth (metres) at the route's end, at least [MAP_FINISH_MIN_PX]
+     * tall on screen (deeper far away, up to [MAP_FINISH_MAX_M]).
      */
-    const val MAP_FLAG_GAP_PX = 4f
+    const val MAP_FINISH_M = 6f
+    const val MAP_FINISH_MIN_PX = 7f
+    const val MAP_FINISH_MAX_M = 150f
     /**
      * Minimum drawn thickness (px) of a street: one running sideways in the distance spans only a
      * few metres of depth and would shrink to a hairline (the turn street included).
@@ -293,7 +290,7 @@ object HudArArrow {
     /**
      * The map view, in screen pixels: [roads] (car frame, metres) as grey ribbons as wide as
      * their class, [route] (metres, from RoutePath) as the blue ribbon on top with its head, and
-     * on arrival a flag on [destSide] of the route's end, outside the arrow head and the drawn street.
+     * on arrival ([destSide] not null) a checkered finish line across the route's end instead of the head.
      */
     fun mapScene(
         roads: List<br.com.redesurftank.havalshisuku.map.LocalRoad>,
@@ -344,92 +341,42 @@ object HudArArrow {
         } else ahead
         val blue = mapRibbon(line, MAP_HALF_M, MAP_MIN_PX, lens).lastOrNull().orEmpty()
         var head = FloatArray(0)
-        var flag: Flag? = null
+        var finish: List<Pt> = emptyList()
         if (line.size >= 2) {
             val end = line.last()
             val d = unit(line[maxOf(0, line.size - 4)], end)
             val tip = mapProject(end.x + d.x * MAP_HEAD_L_M, end.z + d.z * MAP_HEAD_L_M, lens)
             val l = mapProject(end.x - d.z * MAP_HEAD_HALF_M, end.z + d.x * MAP_HEAD_HALF_M, lens)
             val r = mapProject(end.x + d.z * MAP_HEAD_HALF_M, end.z - d.x * MAP_HEAD_HALF_M, lens)
-            // Arriving: no head (owner, 2026-10-25), the route ends at the flag.
+            // Arriving: no head (owner, 2026-10-25), the route ends at the finish line.
             if (destSide == null && tip != null && l != null && r != null) head = floatArrayOf(tip.first, tip.second, l.first, l.second, r.first, r.second)
             if (destSide != null) {
-                val height = MAP_FLAG_H_M * mapPxPerM(end.z, lens)
-                flag = if (destSide == 0) {
-                    // Side not in the maneuver: just past the head, on the road.
-                    val ahead = MAP_HEAD_L_M + 4f
-                    mapProject(end.x + d.x * ahead, end.z + d.z * ahead, lens)?.let { (fx, fy) -> Flag(fx, fy, height) }
-                } else if (blue.isNotEmpty()) {
-                    // At the drawn road's own edge (there is no head to clear any more).
-                    val e = blue.last()
-                    flagBeside(e.lx to e.ly, e.rx to e.ry, null, destSide, end.z, lens, height)
-                } else if (l != null && r != null) {
-                    // Same side as the arrow ([destination]): outside the head and the drawn road.
-                    // A metre offset sits inside the head (it is wider than the street) and, far
-                    // away, inside the street once that is widened to [MAP_MIN_PX].
-                    flagBeside(l, r, blue.lastOrNull(), destSide, end.z, lens, height)
-                } else {
-                    val off = destSide * (MAP_HEAD_HALF_M + MAP_FLAG_GAP_M)
-                    mapProject(end.x + d.z * off, end.z - d.x * off, lens)?.let { (fx, fy) ->
-                        Flag(fx, fy, height, pennant = if (destSide < 0) -1 else 1)
-                    }
+                // A checkered finish line across the route's end, as wide as the blue there
+                // (owner, 2026-11-24, instead of the flag beside it): [MAP_FINISH_M] deep, more
+                // far away so it never gets thinner than [MAP_FINISH_MIN_PX].
+                var depth = MAP_FINISH_M
+                while (true) {
+                    val band = mapRibbon(listOf(W(end.x - d.x * depth, end.z - d.z * depth), end), MAP_HALF_M, MAP_MIN_PX, lens)
+                        .lastOrNull()?.takeIf { it.size >= 2 }?.let { listOf(it.first(), it.last()) }.orEmpty()
+                    finish = band
+                    if (band.isEmpty() || hypot(band[1].x - band[0].x, band[1].y - band[0].y) >= MAP_FINISH_MIN_PX || depth >= MAP_FINISH_MAX_M) break
+                    depth += MAP_FINISH_M
                 }
             }
         }
-        return Shape(blue, head, gray, 1f, flag)
+        return Shape(blue, head, gray, 1f, finish)
     }
 
     /**
-     * Pole just outside the arrow head (or the drawn street, when the minimum thickness sticks
-     * out past the head) on [side] (-1 left, +1 right of the heading). The pennant flies away
-     * from the road on screen.
-     */
-    private fun flagBeside(
-        headL: Pair<Float, Float>,
-        headR: Pair<Float, Float>,
-        roadEnd: Pt?,
-        side: Int,
-        depthM: Float,
-        lens: MapLens,
-        height: Float
-    ): Flag {
-        val dx = headR.first - headL.first
-        val dy = headR.second - headL.second
-        val len = hypot(dx, dy).coerceAtLeast(1f)
-        val ux = dx / len
-        val uy = dy / len
-        var ax = if (side > 0) headR.first else headL.first
-        var ay = if (side > 0) headR.second else headL.second
-        roadEnd?.let { edge ->
-            val ex = if (side > 0) edge.rx else edge.lx
-            val ey = if (side > 0) edge.ry else edge.ly
-            val edgeOut = ax * ux + ay * uy
-            val roadOut = ex * ux + ey * uy
-            val roadFurther = if (side > 0) roadOut > edgeOut else roadOut < edgeOut
-            if (roadFurther) {
-                ax = ex
-                ay = ey
-            }
-        }
-        val gap = max(MAP_FLAG_GAP_PX, MAP_FLAG_GAP_M * mapPxPerM(depthM, lens))
-        val s = side.toFloat()
-        return Flag(ax + ux * s * gap, ay + uy * s * gap, height, pennant = if (ux * s < 0f) -1 else 1)
-    }
-
-    /**
-     * Destination flag: pole foot ([x], [y]), [height] of the pole, unscaled picture.
-     * [pennant] +1 flies to the right of the pole, -1 to the left (away from the road).
-     */
-    data class Flag(val x: Float, val y: Float, val height: Float, val pennant: Int = 1)
-
-    /**
-     * Side of the destination for a maneuver token: -1 left, +1 right, null not one. AA's plain
-     * DESTINATION (drive log: maneuver 39, no side) goes on the right curb, where a car stops
-     * in right-hand traffic, instead of in the middle of the road (owner).
+     * Side of the destination for a maneuver token: -1 left, +1 right, 0 unknown, null not one.
+     * Not null = arriving: the route ends at a finish line across the road, whatever the side
+     * (owner, 2026-11-24: AA's plain DESTINATION, every arrival on this car, has none, and the
+     * flag guessed on the right curb was on the wrong side half the time).
      */
     fun destinationSide(turn: String?): Int? = when (turn.orEmpty().uppercase()) {
         "DESTINATION_LEFT" -> -1
-        "DESTINATION_RIGHT", "DESTINATION" -> 1
+        "DESTINATION_RIGHT" -> 1
+        "DESTINATION" -> 0
         else -> null
     }
 
@@ -446,13 +393,14 @@ object HudArArrow {
     /**
      * The arrow for one frame: [blue] the route, [head] at its end (tip, base corner, base corner;
      * empty when out of view), [gray] the ring and passed-exit stubs, drawn at [grayAlpha].
+     * [finish]: arriving, the finish line's near and far cross-sections (empty otherwise).
      */
     class Shape(
         val blue: List<Pt>,
         val head: FloatArray,
         val gray: List<List<Pt>> = emptyList(),
         val grayAlpha: Float = 1f,
-        val flag: Flag? = null
+        val finish: List<Pt> = emptyList()
     )
 
     /**
@@ -616,10 +564,9 @@ object HudArArrow {
     }
 
     /**
-     * Arriving: a straight arrow up to the destination's depth and a flag on the road beside it,
-     * on [side] (-1 left, +1 right; 0 unknown: just past the head, on the road).
+     * Arriving: a straight arrow up to the destination's depth, a checkered finish line at its end.
      */
-    fun destination(meters: Float, side: Int, placement: Placement = Placement.CENTER): Shape {
+    fun destination(meters: Float, placement: Placement = Placement.CENTER): Shape {
         val zc = cornerDepth(meters)
         val line = ArrayList<W>()
         var z = Z_CLIP - 0.1f
@@ -629,12 +576,11 @@ object HudArArrow {
         }
         line += W(0f, zc)
         val blue = ribbon(line, HW, AHEAD).lastOrNull().orEmpty()
-        // No head on the last stretch (owner, 2026-10-25): the route ends at the flag, which
-        // stands at the road's edge; side 0 stays on the road just past the end.
-        val fx = if (side == 0) 0f else side * (HW + FLAG_GAP)
-        val fz = if (side == 0) zc + 0.6f else zc
-        val (sx, sy) = project(fx, fz)
-        return fit(Shape(blue, FloatArray(0), flag = Flag(sx, sy, FLAG_H * F_X / fz, pennant = if (side < 0) -1 else 1)), placement)
+        // No head on the last stretch (owner, 2026-10-25): the route ends at a checkered finish
+        // line across it, as wide as the arrow (owner, 2026-11-24, instead of a flag beside it).
+        val finish = ribbon(listOf(W(0f, zc - FINISH_Z), W(0f, zc)), HW, AHEAD).lastOrNull()
+            ?.takeIf { it.size >= 2 }?.let { listOf(it.first(), it.last()) }.orEmpty()
+        return fit(Shape(blue, FloatArray(0), finish = finish), placement)
     }
 
     /** Cubic from [p0] heading [d0] to [p3] heading [d3], without [p0]. */
@@ -745,12 +691,12 @@ object HudArArrow {
         }
         for (p in shape.blue) if (p.y in placement.top..BOTTOM) { take(p.lx); take(p.rx) }
         for (k in 0 until shape.head.size / 2) take(shape.head[2 * k])
-        shape.flag?.let { take(it.x) }
+        for (p in shape.finish) { take(p.lx); take(p.rx) }
         if (squeeze >= 1f) return shape
         fun sx(x: Float) = CX + (x - CX) * squeeze
         fun sq(list: List<Pt>) = list.map { it.copy(lx = sx(it.lx), rx = sx(it.rx)) }
         val head = shape.head.copyOf().also { for (k in 0 until it.size / 2) it[2 * k] = sx(it[2 * k]) }
-        return Shape(sq(shape.blue), head, shape.gray.map { sq(it) }, shape.grayAlpha, shape.flag?.let { it.copy(x = sx(it.x)) })
+        return Shape(sq(shape.blue), head, shape.gray.map { sq(it) }, shape.grayAlpha, sq(shape.finish))
     }
 
     /**

@@ -99,6 +99,25 @@
       </div>
     </section>
 
+    <details class="help-panel" id="signal-panel">
+      <summary>Injetar sinal no tema</summary>
+      <p>Envie um sinal de telemetria, um estado do host ou uma tecla ao tema em prévia.</p>
+      <form class="signal-form">
+        <label>Canal
+          <select name="channel">
+            <option value="onDataChanged">Telemetria</option>
+            <option value="control">Estado do host</option>
+            <option value="onKeyEvent">Tecla do volante</option>
+            <option value="onCardChanged">Card</option>
+          </select>
+        </label>
+        <label>Chave ou tecla <input name="key" placeholder="car.basic.vehicle_speed" autocomplete="off" spellcheck="false"></label>
+        <label>Valor <input name="value" placeholder="97, true ou JSON" autocomplete="off" spellcheck="false"></label>
+        <button class="panel-button" type="submit">Enviar</button>
+        <output role="status"></output>
+      </form>
+    </details>
+
     <details class="help-panel">
       <summary>Atalhos de simulação</summary>
       <div class="help-grid">

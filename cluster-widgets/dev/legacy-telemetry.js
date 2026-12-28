@@ -39,6 +39,8 @@ const INITIAL_STATE = {
   temp: 22,
   power: 1,
   auto: 0,
+  onepedal: 0,
+  hevReserve: 1,
   maxauto: 0,
   recycle: 0,
   focusArea: 'fan',

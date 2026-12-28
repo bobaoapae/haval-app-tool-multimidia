@@ -310,8 +310,9 @@ object RadarRoads {
 
     /**
      * For each camera, its road: the nearest snippet within [MATCH_M], where along it the camera
-     * sits, and which way it enforces. A one-way road decides the direction (a camera can only
-     * face its traffic); otherwise the camera's own direction, if it has one; else both ways.
+     * sits, and which way it enforces. A one-way road decides the direction. On a two-way
+     * road, use the source's traffic direction when available. OSM orientation can guide path
+     * selection as an axis.
      */
     fun tie(cameras: List<RadarCamera>, snippets: List<RoadSnippet>): Array<CameraRoad?> {
         val grid = SnippetGrid(snippets)
@@ -319,20 +320,34 @@ object RadarRoads {
             val c = cameras[i]
             var bestSnippet: RoadSnippet? = null
             var bestProj: RoadSnippet.Projection? = null
+            var bestAxisPenalty = Int.MAX_VALUE
+            val enforced = c.enforcedBearing
             for (sn in grid.near(c.lat, c.lon)) {
                 val p = sn.project(c.lat, c.lon)
                 if (p.beyondM > TIE_END_SLACK_M || p.perpM > MATCH_M) continue
-                if (bestProj == null || p.perpM < bestProj.perpM) {
+                val axisDelta = c.bearing?.let {
+                    minOf(RadarGeo.angleDiff(it, p.dirDeg), RadarGeo.angleDiff(it, p.dirDeg + 180f))
+                }
+                val axisMismatch = axisDelta != null && axisDelta > DIRECTION_MATCH_DEG
+                if (enforced != null && axisMismatch) continue
+                if (enforced != null && !c.bidirectional && sn.oneway != 0) {
+                    val travel = p.dirDeg + if (sn.oneway < 0) 180f else 0f
+                    if (RadarGeo.angleDiff(enforced, travel) > DIRECTION_MATCH_DEG) continue
+                }
+                val penalty = if (axisMismatch) 1 else 0
+                if (bestProj == null || penalty < bestAxisPenalty || (penalty == bestAxisPenalty && p.perpM < bestProj.perpM)) {
                     bestSnippet = sn
                     bestProj = p
+                    bestAxisPenalty = penalty
                 }
             }
             val sn = bestSnippet ?: return@Array null
             val p = bestProj!!
             val allowed = when {
                 sn.oneway != 0 -> sn.oneway
-                c.bearing != null && RadarGeo.angleDiff(c.bearing, p.dirDeg) <= DIRECTION_MATCH_DEG -> 1
-                c.bearing != null && RadarGeo.angleDiff(c.bearing, p.dirDeg + 180f) <= DIRECTION_MATCH_DEG -> -1
+                c.bidirectional -> 0
+                enforced != null && RadarGeo.angleDiff(enforced, p.dirDeg) <= DIRECTION_MATCH_DEG -> 1
+                enforced != null && RadarGeo.angleDiff(enforced, p.dirDeg + 180f) <= DIRECTION_MATCH_DEG -> -1
                 else -> 0
             }
             CameraRoad(sn, p.s, allowed)

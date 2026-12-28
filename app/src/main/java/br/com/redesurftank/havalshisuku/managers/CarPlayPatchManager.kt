@@ -27,9 +27,45 @@ object CarPlayPatchManager {
     private const val APP_LIST_PACKAGE = "com.beantechs.applist"
     private const val SYSTEM_UI_REFRESH_OVERLAY = "com.android.systemui.theme.dark"
     private const val PROCESS_RELOAD_GRACE_MS = 500L
+    private const val HELPER_SESSION_SETTLE_MS = 15_000L
     private const val PROCESS_RESTART_TIMEOUT_MS = 3_000L
     private const val PROCESS_RESTART_POLL_MS = 100L
     private const val OEM_CLIENT_REFRESH_SETTLE_MS = 1_000L
+    private val bridgeMappingProbe = """
+        impulse_cp_pids=${'$'}(pidof com.ts.carplay 2>/dev/null)
+        impulse_cp_pid_status=${'$'}?
+        if [ "${'$'}impulse_cp_pid_status" -gt 1 ]; then
+            echo bridge-map-unknown
+            exit 0
+        fi
+        for impulse_cp_pid in ${'$'}impulse_cp_pids; do
+            case "${'$'}impulse_cp_pid" in
+                *[!0-9]*) echo bridge-map-unknown; exit 0 ;;
+            esac
+            if [ ! -r "/proc/${'$'}impulse_cp_pid/maps" ]; then
+                echo bridge-map-unknown
+                exit 0
+            fi
+            grep -Fq '/libcarplay_video_bridge.so' "/proc/${'$'}impulse_cp_pid/maps" 2>/dev/null
+            case "${'$'}?" in
+                0) echo bridge-map-present; exit 0 ;;
+                1) ;;
+                *) echo bridge-map-unknown; exit 0 ;;
+            esac
+        done
+        echo bridge-map-clear
+    """.trimIndent()
+    /** host-warm once a CarPlay host has loaded its OEM AirPlay libs, i.e. is past the cold gate. */
+    private val hostWarmProbe = """
+        impulse_cp_pids=${'$'}(pidof com.ts.carplay 2>/dev/null)
+        if [ -z "${'$'}impulse_cp_pids" ]; then echo host-absent; exit 0; fi
+        for impulse_cp_pid in ${'$'}impulse_cp_pids; do
+            if grep -qE 'libairplay_ts|libcarplaystack|libcoreutils_ts' "/proc/${'$'}impulse_cp_pid/maps" 2>/dev/null; then
+                echo host-warm; exit 0
+            fi
+        done
+        echo host-cold
+    """.trimIndent()
 
     private data class BundledPatchInstallResult(
         val success: Boolean,
@@ -233,6 +269,8 @@ object CarPlayPatchManager {
     fun removeMounts(): Boolean {
         try {
             Log.i(TAG, "Removing CarPlay HVAC focus mounts...")
+            CarPlayEarlyMount.clearPlan("remove_mounts")
+            CarPlayClusterHelperManager.unmount("remove_mounts")
             sh("umount -l '$SYSTEM_APP_PATH' 2>/dev/null || true")
             sh("umount -l '$SYSTEM_SERVICE_PATH' 2>/dev/null || true")
             sh("[ -d '$SYSTEM_APP_OAT' ] && umount -l '$SYSTEM_APP_OAT' 2>/dev/null || true")
@@ -266,9 +304,12 @@ object CarPlayPatchManager {
 
         try {
             var mountChanged = false
+            // Before the host reload below, so the new host loads the cluster helper too.
+            val helperChanged = CarPlayClusterHelperManager.mountIfWanted("ensure_mounted")
             val bundledPatchInstall = ensureBundledPatchesInstalled(App.getContext())
             if (!bundledPatchInstall.success) {
                 Log.e(TAG, "Skipping CarPlay HVAC focus auto-mount because bundled patch install failed")
+                CarPlayEarlyMount.clearPlan("bundled_install_failed")
                 return
             }
             if (bundledPatchInstall.refreshed) {
@@ -287,15 +328,47 @@ object CarPlayPatchManager {
                 Log.d(TAG, "No CarPlay HVAC focus patch installed, skipping auto-mount")
             }
 
+            // A CarPlay process started while the early mount was binding: it may hold stock code.
+            if (!mountChanged && CarPlayEarlyMount.raced()) {
+                Log.w(TAG, "CarPlay early mount raced the host start; reloading as before")
+                mountChanged = true
+            }
+            if (isPatchInstalled() && isMounted()) {
+                CarPlayEarlyMount.recordPlan(CarPlayClusterHelperManager.earlyMountArgs())
+            } else {
+                CarPlayEarlyMount.clearPlan("not_mounted")
+            }
+
             if (mountChanged) {
                 reloadCarPlayProcessesAfterPatchMount("AUTO_MOUNT_AFTER_BOOT")
+            } else if (helperChanged) {
+                reloadIdleHostForHelper()
             }
         } catch (e: Exception) {
             Log.e(TAG, "CarPlay auto-mount failed", e)
+            runCatching { CarPlayEarlyMount.clearPlan("auto_mount_failed") }
         }
     }
 
+    /**
+     * Impulse was updated: an idle host is replaced now, one in use at the next boot. Right after its own
+     * restart Impulse does not know the session yet and dropped a connected iPhone (car 12-01 19:55), so
+     * this waits until the session has been reported.
+     */
+    private fun reloadIdleHostForHelper() {
+        Thread({
+            runCatching {
+                Thread.sleep(HELPER_SESSION_SETTLE_MS)
+                val active = br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.isSessionActive()
+                ClusterPersistentEventLogger.log("carplay_cluster_helper",
+                    mapOf("kind" to "host_update", "sessionActive" to active))
+                if (!active) reloadCarPlayProcessesAfterPatchMount("CLUSTER_HELPER_UPDATED")
+            }.onFailure { Log.e(TAG, "Helper host update failed", it) }
+        }, "carplay-helper-host-update").apply { isDaemon = true; start() }
+    }
+
     private fun reloadCarPlayProcessesAfterPatchMount(reason: String) {
+        if (deferPatchProcessReload(reason)) return
         val visualTaskOnDisplay0 = DisplayAppLauncher.isCarPlayOnDisplay(0)
         val visualTaskOnDisplay3 = DisplayAppLauncher.isCarPlayOnDisplay(3)
         val visualTaskActive = visualTaskOnDisplay0 || visualTaskOnDisplay3
@@ -316,7 +389,7 @@ object CarPlayPatchManager {
                 reason = reason
             )
             if (hostReloaded) {
-                refreshOemCarPlayClientsAfterHostReload(reason)
+                refreshClientsAfterOwnHostReload(reason)
             }
             if (visualTaskOnDisplay3) {
                 sh("am start --display 3 --windowingMode 5 --activity-multiple-task -f 0x18000000 -n com.ts.carplay.app/com.ts.carplay.app.ui.display.view.CarPlayDisplayActivity 2>/dev/null || true")
@@ -341,8 +414,83 @@ object CarPlayPatchManager {
             reason = reason
         )
         if (hostReloaded) {
-            refreshOemCarPlayClientsAfterHostReload(reason)
+            refreshClientsAfterOwnHostReload(reason)
         }
+    }
+
+    /**
+     * This manager just replaced the host, so SystemUI and AppList hold a dead CarPlayManager
+     * Binder whatever the bridge does next. An automatic cold attach keeps that new host and never
+     * refreshes them itself (refreshClientsOnce is for its own warm restart only), and while its
+     * attempt is in flight the deferral rule skipped this refresh: the phone linked but no CarPlay
+     * UI ever started (car 11-25 19:07). So wait until the new host is past its cold gate (OEM
+     * libs loaded: at once without a gate, usually <= 10 s with one), then refresh as before the
+     * bridge. The refresh must not be skippable: a loaded boot kept the host cold for > 15 s and a
+     * fail-closed check left the UI dead again (car 11-25 19:29). After 45 s it refreshes anyway,
+     * on its own thread so the boot handler is not held.
+     */
+    private fun refreshClientsAfterOwnHostReload(reason: String) {
+        if (!CarPlayBridgeBootstrapManager.isAutomaticEnabled()) {
+            refreshOemCarPlayClientsAfterHostReload(reason)
+            return
+        }
+        Thread({
+            runCatching {
+                val began = SystemClock.elapsedRealtime()
+                var host = sh(hostWarmProbe).trim()
+                while (host != "host-warm" && SystemClock.elapsedRealtime() - began < 45_000L) {
+                    Thread.sleep(500)
+                    host = sh(hostWarmProbe).trim()
+                }
+                ClusterPersistentEventLogger.log(
+                    "carplay_client_refresh_after_reload",
+                    mapOf("reason" to reason, "host" to host, "waitedMs" to SystemClock.elapsedRealtime() - began)
+                )
+                refreshOemCarPlayClientsAfterHostReload(reason) { sh(hostWarmProbe).trim() != "host-absent" }
+            }.onFailure { Log.e(TAG, "[$reason] CarPlay client refresh after host reload failed", it) }
+        }, "carplay-client-refresh").apply { isDaemon = true; start() }
+    }
+
+    private fun deferPatchProcessReload(reason: String): Boolean {
+        val automaticEnabled = try {
+            CarPlayBridgeBootstrapManager.isAutomaticEnabled()
+        } catch (e: Exception) {
+            Log.w(TAG, "[$reason] Bridge bootstrap state unavailable; preserving CarPlay processes", e)
+            return true
+        }
+        // A bridge mapped into the current host (manual or automatic) owns it: never drop it.
+        var mappingState = sh(bridgeMappingProbe).trim()
+        // An early-boot root shell can answer before it can read the host's maps (car 11-25 08:54:
+        // one "unknown" at +19 s left the whole boot unpatched). Re-probe briefly off the main
+        // thread. A real mapping still reads as present; a lasting unknown still defers.
+        val probeUntil = SystemClock.elapsedRealtime() +
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) 0L else 8_000L
+        while (mappingState != "bridge-map-present" && mappingState != "bridge-map-clear" &&
+            SystemClock.elapsedRealtime() < probeUntil) {
+            Thread.sleep(500)
+            mappingState = sh(bridgeMappingProbe).trim()
+        }
+        val cause = when (mappingState) {
+            "bridge-map-present" -> "bridge_mapped"
+            "bridge-map-clear" -> {
+                if (!automaticEnabled) return false
+                // The automatic bridge is idle on this host. Keep the normal patch reload, so
+                // the HVAC/camera patches always load, and arm the cold gate first: the restarted
+                // host then waits cold for the bridge. Deferring here instead left CarPlay
+                // unpatched for the whole boot on a unit whose first host is never cold.
+                val appContext = br.com.redesurftank.App.getDeviceProtectedContext()
+                if (CarPlayBridgeBootstrapManager.prepareForPatchReload(appContext, reason)) return false
+                "automatic_bootstrap_in_flight"
+            }
+            else -> "bridge_state_unknown"
+        }
+        Log.w(TAG, "[$reason] Deferring CarPlay patch process reload: $cause")
+        ClusterPersistentEventLogger.log(
+            "carplay_patch_process_reload_deferred",
+            mapOf("reason" to reason, "cause" to cause,
+                "probe" to mappingState.take(60).replace(Regex("[^A-Za-z0-9_.:-]"), "_"))
+        )
+        return true
     }
 
     /**
@@ -359,6 +507,7 @@ object CarPlayPatchManager {
         serviceComponent: String,
         reason: String
     ): Boolean {
+        if (deferPatchProcessReload(reason)) return false
         val originalPids = readProcessIds(packageName)
         ClusterPersistentEventLogger.log(
             "carplay_patch_process_reload_started",
@@ -370,15 +519,17 @@ object CarPlayPatchManager {
             )
         )
 
-        originalPids.forEach { pid ->
+        for (pid in originalPids) {
+            if (deferPatchProcessReload(reason)) return false
             sh("kill -TERM $pid 2>/dev/null || true")
         }
 
         if (originalPids.isNotEmpty()) {
             Thread.sleep(PROCESS_RELOAD_GRACE_MS)
-            readProcessIds(packageName)
-                .filter { it in originalPids }
-                .forEach { pid -> sh("kill -KILL $pid 2>/dev/null || true") }
+            for (pid in readProcessIds(packageName).filter { it in originalPids }) {
+                if (deferPatchProcessReload(reason)) return false
+                sh("kill -KILL $pid 2>/dev/null || true")
+            }
         }
 
         var replacementPids =
@@ -386,6 +537,7 @@ object CarPlayPatchManager {
             else waitForReplacementProcess(packageName, originalPids)
         var startFallbackUsed = false
         if (replacementPids.isEmpty()) {
+            if (deferPatchProcessReload(reason)) return false
             startFallbackUsed = true
             sh("am startservice -n $serviceComponent 2>/dev/null || true")
             replacementPids = waitForReplacementProcess(packageName, originalPids)
@@ -420,13 +572,25 @@ object CarPlayPatchManager {
      * lifecycle clears the stale manager. AppList is a separate process and can be renewed with
      * a direct signal; if it was not active, its next normal launch creates a fresh manager.
      */
-    private fun refreshOemCarPlayClientsAfterHostReload(reason: String) {
-        Thread.sleep(OEM_CLIENT_REFRESH_SETTLE_MS)
-        refreshSystemUiCarPlayView(reason)
-        refreshAppListCarPlayManager(reason)
+    /** Only renew client Binders after a supervisor-owned, verified idle host replacement. */
+    fun postBootstrapClientRefresh(verifier: () -> Boolean) {
+        refreshOemCarPlayClientsAfterHostReload("automatic_bridge_ready", verifier)
     }
 
-    private fun refreshSystemUiCarPlayView(reason: String) {
+    private fun clientRefreshAllowed(reason: String, verifier: (() -> Boolean)?): Boolean =
+        if (verifier == null) !deferPatchProcessReload(reason)
+        else runCatching { verifier() }.getOrDefault(false)
+
+    private fun refreshOemCarPlayClientsAfterHostReload(reason: String, verifier: (() -> Boolean)? = null) {
+        if (!clientRefreshAllowed(reason, verifier)) return
+        Thread.sleep(OEM_CLIENT_REFRESH_SETTLE_MS)
+        if (!clientRefreshAllowed(reason, verifier)) return
+        refreshSystemUiCarPlayView(reason, verifier)
+        refreshAppListCarPlayManager(reason, verifier)
+    }
+
+    private fun refreshSystemUiCarPlayView(reason: String, verifier: (() -> Boolean)? = null) {
+        if (!clientRefreshAllowed(reason, verifier)) return
         val systemUiPidsBefore = readProcessIds(SYSTEM_UI_PACKAGE)
         val overlayListing = sh("cmd overlay list '$SYSTEM_UI_PACKAGE' 2>/dev/null || true")
         val overlayInitiallyEnabled =
@@ -447,6 +611,7 @@ object CarPlayPatchManager {
 
         val toggleAction = if (overlayInitiallyEnabled) "disable" else "enable"
         val restoreAction = if (overlayInitiallyEnabled) "enable" else "disable"
+        if (!clientRefreshAllowed(reason, verifier)) return
         try {
             sh("cmd overlay $toggleAction --user 0 '$SYSTEM_UI_REFRESH_OVERLAY' 2>/dev/null || true")
             Thread.sleep(OEM_CLIENT_REFRESH_SETTLE_MS)
@@ -486,7 +651,8 @@ object CarPlayPatchManager {
         )
     }
 
-    private fun refreshAppListCarPlayManager(reason: String) {
+    private fun refreshAppListCarPlayManager(reason: String, verifier: (() -> Boolean)? = null) {
+        if (!clientRefreshAllowed(reason, verifier)) return
         val originalPids = readProcessIds(APP_LIST_PACKAGE)
         if (originalPids.isEmpty()) {
             ClusterPersistentEventLogger.log(
@@ -500,11 +666,17 @@ object CarPlayPatchManager {
             return
         }
 
-        originalPids.forEach { pid -> sh("kill -TERM $pid 2>/dev/null || true") }
+        originalPids.forEach { pid ->
+            if (!clientRefreshAllowed(reason, verifier)) return
+            sh("[ \"\$(tr '\\000' '\\n' < /proc/$pid/cmdline | head -n 1)\" = '$APP_LIST_PACKAGE' ] && kill -TERM $pid 2>/dev/null || true")
+        }
         Thread.sleep(PROCESS_RELOAD_GRACE_MS)
         readProcessIds(APP_LIST_PACKAGE)
             .filter { it in originalPids }
-            .forEach { pid -> sh("kill -KILL $pid 2>/dev/null || true") }
+            .forEach { pid ->
+                if (!clientRefreshAllowed(reason, verifier)) return
+                sh("[ \"\$(tr '\\000' '\\n' < /proc/$pid/cmdline | head -n 1)\" = '$APP_LIST_PACKAGE' ] && kill -KILL $pid 2>/dev/null || true")
+            }
 
         val replacementPids = waitForReplacementProcess(APP_LIST_PACKAGE, originalPids)
         Log.w(

@@ -167,8 +167,17 @@ object ProblemReportBuilder {
 
     private fun readLogTail(file: File, maxChars: Int): String? {
         if (!file.isFile) return null
-        return runCatching { trimToLastChars(file.readText(Charsets.UTF_8), maxChars) }.getOrNull()
+        return runCatching {
+            trimToLastChars(withoutLocalRadarDiagnostics(file.readText(Charsets.UTF_8)), maxChars)
+        }.getOrNull()
     }
+
+    private val localRadarDiagnosticEvent = Regex(
+        "^.*? elapsedMs=\\d+ event=radar_(?:passage|decision|candidate_decision|runtime_timing|database_prepare)(?: |$)"
+    )
+
+    internal fun withoutLocalRadarDiagnostics(log: String): String =
+        log.lineSequence().filterNot { localRadarDiagnosticEvent.containsMatchIn(it) }.joinToString("\n")
 
     private fun readLogcatSnapshot(): String {
         if (!ClusterPersistentEventLogger.isDiagnosticLoggingAvailable()) return ""

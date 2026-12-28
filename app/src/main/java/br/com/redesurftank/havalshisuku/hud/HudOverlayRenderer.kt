@@ -7,10 +7,12 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import br.com.redesurftank.havalshisuku.hud.HudOverlayModel as M
 
 /**
@@ -39,15 +41,11 @@ class HudOverlayRenderer {
         const val FLAG_T = 3.5f
         const val FLAG_R = 21f
         const val FLAG_B = 14f
-        /** The destination flag on the map/arrow: size factor, largest size, and alpha (min + span x arrow opacity). */
-        const val AR_FLAG_SCALE = 0.6f
-        const val AR_FLAG_MIN = 8f
-        const val AR_FLAG_MAX = 20f
-        /** Its pole and outline, in the flag's 24 box (the white trip flag: 2.6 and 0.7). */
-        const val AR_FLAG_POLE = 1.6f
-        const val AR_FLAG_OUTLINE = 0.45f
-        const val AR_FLAG_ALPHA_MIN = 0.3f
-        const val AR_FLAG_ALPHA_SPAN = 0.5f
+        /** The finish line at the route's end: rows, columns across (even), and its white's alpha. */
+        const val FINISH_ROWS = 2
+        const val FINISH_MIN_COLS = 4
+        const val FINISH_MAX_COLS = 10
+        const val FINISH_ALPHA = 0.9f
         /** Map view roads: soft grey under the blue route. */
         const val MAP_ROAD_ALPHA = 215
         /** Map view: streets and route fade together over the last few px, to this share. */
@@ -157,6 +155,9 @@ class HudOverlayRenderer {
     private fun drawWithChevrons(canvas: Canvas, frame: M.Frame?, nowMs: Long, chevronMs: Long) {
         val ch = frame?.chevrons
         if (ch == null) {
+            // Gone: the next one starts where it is, not gliding from here.
+            leadAtMs = 0L
+            chevronsSettling = false
             drawContent(canvas, frame, nowMs)
             return
         }
@@ -164,9 +165,48 @@ class HudOverlayRenderer {
         drawContent(canvas, frame, nowMs)
         // Three-digit speeds: round the big arc circle (only where the arcs are drawn).
         val wide = frame.arcs && frame.wideArcs
-        for (mark in chevronMarks(ch, wide)) placeChevron(canvas, mark, chevronCut)
+        val marks = eased(chevronMarks(ch, wide), nowMs)
+        for (mark in marks) placeChevron(canvas, mark, chevronCut)
         canvas.restoreToCount(layer)
-        drawChevrons(canvas, ch, chevronMs, wide)
+        drawChevrons(canvas, ch, chevronMs, marks)
+    }
+
+    // The lead chevron as last drawn, to glide to its next place (see [eased]).
+    private var leadX = 0f
+    private var leadY = 0f
+    private var leadDir = 0f
+    private var leadAtMs = 0L
+
+    /** True while [eased] is still gliding the chevrons: the view keeps redrawing until they settle. */
+    var chevronsSettling = false
+        private set
+
+    /**
+     * [marks] moved and turned together so their lead glides from where it was drawn to its
+     * place, instead of jumping (owner, 2026-11-24: near a turn the arrow "mudava drasticamente
+     * de posição"; the frame changes about once a second, so every step was a jump of up to 45
+     * degrees and 75 px). [nowMs] 0 (the settings' previews): as they are.
+     */
+    private fun eased(marks: List<M.ChevronMark>, nowMs: Long): List<M.ChevronMark> {
+        val lead = marks.lastOrNull() ?: return marks
+        val dt = nowMs - leadAtMs
+        if (nowMs == 0L || leadAtMs == 0L || dt > M.CHEVRON_EASE_RESET_MS) {
+            leadX = lead.x; leadY = lead.y; leadDir = lead.dir; leadAtMs = nowMs
+            chevronsSettling = false
+            return marks
+        }
+        val k = 1f - kotlin.math.exp(-dt / M.CHEVRON_EASE_MS)
+        val turn = ((lead.dir - leadDir) % 360f + 540f) % 360f - 180f
+        leadX += (lead.x - leadX) * k
+        leadY += (lead.y - leadY) * k
+        leadDir += turn * k
+        leadAtMs = nowMs
+        val dx = leadX - lead.x
+        val dy = leadY - lead.y
+        val dd = ((leadDir - lead.dir) % 360f + 540f) % 360f - 180f
+        chevronsSettling = kotlin.math.abs(dx) > 0.5f || kotlin.math.abs(dy) > 0.5f || kotlin.math.abs(dd) > 0.5f
+        if (!chevronsSettling) return marks
+        return marks.map { it.copy(x = it.x + dx, y = it.y + dy, dir = it.dir + dd) }
     }
 
     /** Clears a chevron's shape, a little larger, from what is under it (see drawWithChevrons). */
@@ -208,14 +248,13 @@ class HudOverlayRenderer {
      * A row of chevrons pointing to the turn side, sliding that way as the car closes in; a pulse
      * of light runs along the row towards the turn, faster the closer it is.
      */
-    private fun drawChevrons(canvas: Canvas, ch: M.Chevrons, nowMs: Long, wide: Boolean) {
+    private fun drawChevrons(canvas: Canvas, ch: M.Chevrons, nowMs: Long, marks: List<M.ChevronMark>) {
         val t = if (ch.animate) ch.intensity else 0f
         val period = M.CHEVRON_PERIOD_FAR_MS + (M.CHEVRON_PERIOD_NEAR_MS - M.CHEVRON_PERIOD_FAR_MS) * t
         val phase = if (ch.animate) (nowMs % period.toLong()) / period else 0f
         val appear = 1f
         val base = if (ch.animate) 0.45f + 0.4f * t else 0.9f
         // Still: the direction arrow round the arc ("Sempre" far away; on the diagonal from 100 m).
-        val marks = chevronMarks(ch, wide)
         for ((k, mark) in marks.withIndex()) {
             // k = 0 trails, the last is the lead (pulse runs towards it, as before).
             var d = phase - k.toFloat() / M.CHEVRON_COUNT
@@ -295,6 +334,7 @@ class HudOverlayRenderer {
         applyColors(f.colors)
         f.tbt?.let { tbt ->
             when (tbt.style) {
+                M.TbtStyle.TEXT -> if (f.radar == null && !tbt.turnHidden) drawTextGuidance(canvas, tbt)
                 // Further than the owner's "show from": only the trip line (drawNavText).
                 M.TbtStyle.HERO -> if (f.radar == null && !tbt.turnHidden) drawHero(canvas, tbt)
                 M.TbtStyle.COMPACT -> if (f.radar == null && !tbt.turnHidden) drawRow(canvas, tbt, M.COMPACT_TOP).also { drawLanes(canvas, tbt.lanes, M.LANES_TOP) }
@@ -314,12 +354,35 @@ class HudOverlayRenderer {
             }
         }
         f.radar?.let { drawRadar(canvas, it) }
+        f.picture?.let { drawPicture(canvas, it, f.arcs, f.wideArcs) }
         if (f.arcs) {
             f.powerPercent?.let { drawPowerArc(canvas, it, f.wideArcs) }
             f.rpmTenths?.let { drawRpmArc(canvas, it, f.wideArcs) }
         } else {
             f.powerPercent?.let { drawPowerBar(canvas, it) }
             f.rpmTenths?.let { drawRpmBar(canvas, it) }
+        }
+    }
+
+    // The phone's turn card, light on transparent; multiplied by the text colour so "Azul" stays blue.
+    private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var pictureBitmap: Bitmap? = null
+    private var pictureOf: CarPlayTurnCardPolicy.Picture? = null
+    private val pieceRect = android.graphics.Rect()
+
+    private fun drawPicture(canvas: Canvas, picture: CarPlayTurnCardPolicy.Picture, arcs: Boolean, wideArcs: Boolean) {
+        if (pictureOf !== picture) {
+            pictureOf = picture
+            pictureBitmap = Bitmap.createBitmap(picture.pixels, picture.width, picture.height, Bitmap.Config.ARGB_8888)
+        }
+        picturePaint.colorFilter = PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY)
+        val pieces = picture.pieces.ifEmpty { listOf(CarPlayTurnCardPolicy.Piece(0, 0, picture.width, picture.height)) }
+        val placed = M.picturePieces(pieces.map { it.width to it.height }, arcs, wideArcs)
+        pieces.forEachIndexed { i, piece ->
+            val (left, top, scale) = placed[i] ?: return@forEachIndexed
+            pieceRect.set(piece.x, piece.y, piece.x + piece.width, piece.y + piece.height)
+            badgeRect.set(left, top, left + piece.width * scale, top + piece.height * scale)
+            canvas.drawBitmap(pictureBitmap!!, pieceRect, badgeRect, picturePaint)
         }
     }
 
@@ -491,18 +554,6 @@ class HudOverlayRenderer {
         canvas.drawPath(flagChecks, checks)
         canvas.restore()
     }
-
-    // The map's flag (owner, 2026-10-25): in the route's own blue, so it reads as part of the road
-    // and not as the white trip flag on the left; thinner pole and outline, it is small.
-    private val arFlagPole = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeWidth = AR_FLAG_POLE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val arFlagOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = AR_FLAG_OUTLINE
-    }
-    private val arFlagChecks = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val navTripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(217, 255, 255, 255)
@@ -748,7 +799,7 @@ class HudOverlayRenderer {
                 meters, tbt.exitAngle!!.toFloat(), tbt.roundaboutClockwise,
                 M.passedExitAngles(tbt.exitAngle, tbt.exitNumber), tbt.arProgress, place
             )
-            tbt.arDestination != null -> HudArArrow.destination(meters, tbt.arDestination, place)
+            tbt.arDestination != null -> HudArArrow.destination(meters, place)
             else -> HudArArrow.shape(meters, tbt.arAngle ?: 0f, place)
         }
         // Map: the whole panel (in the picture's own units); else the arrow's room.
@@ -798,13 +849,14 @@ class HudOverlayRenderer {
         }
         canvas.drawPath(arPath, arPaint)
         arPaint.shader = null
+        // Arriving: the finish line, only in the last stretch (owner, 2026-10-25, for the flag it
+        // replaced): further out it just competes. In the layer, so it fades with the route.
+        if (meters <= M.DEST_FLAG_SHOW_M && shape.finish.size == 2) drawFinish(shape.finish[0], shape.finish[1], canvas)
         // Top fade is in the shader. Sides fade here, the blue route included, so the HUD
         // stays clear toward the edges. The map fades harder than the plain arrow.
         fadeSides(canvas, left, right, top, HudArArrow.CX, edge = if (map) 0 else 60, keep = if (map) 0.16f else 0.32f)
         canvas.restore() // layer
         canvas.restore() // transform + clip
-        // The flag only in the last stretch (owner, 2026-10-25): further out it just competes.
-        if (meters <= M.DEST_FLAG_SHOW_M) shape.flag?.let { drawArFlag(canvas, it, cx, sx, sy, opacity) }
     }
 
     private val mapPendingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -891,33 +943,40 @@ class HudOverlayRenderer {
             if (cache === blueShaders) rowShader(top) { y -> arRgb(y) } else rowShader(top) { streetColor }
         }
 
+    private val finishPaint = fillPaint(Color.WHITE)
+
     /**
-     * The destination flag standing on the road, drawn upright in screen space (the RIGHT
-     * placement's stretch would make it tall and thin) and as see-through as the arrow.
+     * Arriving: a checkered finish line between the [near] and [far] cross-sections of the
+     * route's end (owner, 2026-11-24, instead of the flag beside it): two rows of squares, every
+     * other one white over the blue, as many across as keep them about square.
      */
-    private fun drawArFlag(canvas: Canvas, flag: HudArArrow.Flag, cx: Float, sx: Float, sy: Float, opacity: Float) {
-        val raw = cx + (flag.x - HudArArrow.CX) * sx
-        val y = HudArArrow.BOTTOM - (HudArArrow.BOTTOM - flag.y) * sy
-        if (y <= M.CHEVRON_CY || y > HudArArrow.BOTTOM) return
-        // Smaller and see-through (owner): it marks the spot, it should not cover the road.
-        val size = (flag.height * kotlin.math.sqrt(sx * sy) * AR_FLAG_SCALE).coerceIn(AR_FLAG_MIN, minOf(AR_FLAG_MAX, y - 40f))
-        // The pennant flies away from the road: keep that side of it on the panel.
-        val x = if (flag.pennant < 0) raw.coerceAtLeast(size * 0.7f) else raw.coerceAtMost(480f - size * 0.7f)
-        canvas.saveLayerAlpha(x - size, y - size - 2f, x + size, y + 2f, (255 * routeOpacity * (AR_FLAG_ALPHA_MIN + AR_FLAG_ALPHA_SPAN * opacity)).toInt().coerceIn(0, 255))
-        canvas.save()
-        if (flag.pennant < 0) {
-            canvas.translate(x, 0f)
-            canvas.scale(-1f, 1f)
-            canvas.translate(-x, 0f)
+    private fun drawFinish(near: HudArArrow.Pt, far: HudArArrow.Pt, canvas: Canvas) {
+        val depth = kotlin.math.hypot(far.x - near.x, far.y - near.y)
+        if (depth < 1f || near.w < 2f) return
+        val cell = depth / FINISH_ROWS
+        val cols = (kotlin.math.round(near.w / cell).toInt() / 2 * 2).coerceIn(FINISH_MIN_COLS, FINISH_MAX_COLS)
+        fun at(u: Float, v: Float): Pair<Float, Float> {
+            val lx = near.lx + (far.lx - near.lx) * v
+            val ly = near.ly + (far.ly - near.ly) * v
+            val rx = near.rx + (far.rx - near.rx) * v
+            val ry = near.ry + (far.ry - near.ry) * v
+            return lx + (rx - lx) * u to ly + (ry - ly) * u
         }
-        // drawFlag's pole runs at x 5, y 3..23 of its 24 box: stand it on (x, y). Route blue.
-        val blue = arRgb(y)
-        arFlagPole.color = blue
-        arFlagOutline.color = blue
-        arFlagChecks.color = blue
-        drawFlag(canvas, x - 5f * size / 24f, y + size / 24f, size, arFlagPole, arFlagOutline, arFlagChecks)
-        canvas.restore()
-        canvas.restore()
+        finishPaint.alpha = (255 * FINISH_ALPHA * routeOpacity).toInt().coerceIn(0, 255)
+        val path = Path()
+        for (row in 0 until FINISH_ROWS) for (col in 0 until cols) {
+            if ((row + col) % 2 != 0) continue
+            val u0 = col.toFloat() / cols
+            val u1 = (col + 1f) / cols
+            val v0 = row.toFloat() / FINISH_ROWS
+            val v1 = (row + 1f) / FINISH_ROWS
+            val (x0, y0) = at(u0, v0)
+            val (x1, y1) = at(u1, v0)
+            val (x2, y2) = at(u1, v1)
+            val (x3, y3) = at(u0, v1)
+            path.moveTo(x0, y0); path.lineTo(x1, y1); path.lineTo(x2, y2); path.lineTo(x3, y3); path.close()
+        }
+        canvas.drawPath(path, finishPaint)
     }
 
     /**
@@ -941,6 +1000,32 @@ class HudOverlayRenderer {
     }
 
     // ---- turn-by-turn ----
+
+    /** Road and distance only; no confirmed maneuver/arrow. CarPlay text-only guidance. */
+    private fun drawTextGuidance(canvas: Canvas, tbt: M.Tbt) {
+        canvas.save()
+        canvas.clipRect(M.BOX_LEFT, M.TBT_TOP, M.BOX_RIGHT, M.TBT_BOTTOM)
+        streetPaint.textSize = M.TEXT_STREET_SIZE
+        val road = android.text.TextUtils.ellipsize(
+            tbt.street, streetPaint, M.BOX_RIGHT - M.BOX_LEFT,
+            android.text.TextUtils.TruncateAt.END
+        ).toString()
+        if (road.isNotEmpty()) {
+            val width = streetPaint.measureText(road)
+            canvas.drawText(road, M.columnLeft(width, M.BOX_RIGHT), M.TEXT_STREET_BASELINE, streetPaint)
+        }
+        setTextSizes(M.HERO_VALUE_SIZE, M.HERO_UNIT_SIZE)
+        val available = M.BOX_RIGHT - M.BOX_LEFT
+        val wanted = distanceWidth(tbt)
+        if (wanted > available) {
+            val gap = if (tbt.distanceUnit.isEmpty()) 0f else M.UNIT_GAP
+            val scale = (available - gap) / (wanted - gap)
+            setTextSizes(M.HERO_VALUE_SIZE * scale, M.HERO_UNIT_SIZE * scale)
+        }
+        val width = distanceWidth(tbt)
+        drawDistance(canvas, tbt, M.BOX_CENTER_X - width / 2, M.TEXT_DISTANCE_BASELINE)
+        canvas.restore()
+    }
 
     /** No lanes: big arrow centred, small distance centred under it. */
     private fun drawHero(canvas: Canvas, tbt: M.Tbt) {

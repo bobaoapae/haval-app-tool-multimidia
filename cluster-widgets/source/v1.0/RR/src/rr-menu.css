@@ -1,0 +1,25 @@
+/* One line under the right wing (rr-menu.js), its neighbours small and faint. */
+#g20-menu{position:absolute;z-index:4;left:1270px;top:366px;width:460px;height:270px;text-shadow:var(--c-shadow)}
+.is-warning #g20-menu{display:none}
+.r-line,.r-other,.r-note{position:absolute;left:0;top:104px;width:460px;height:56px;margin:0;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.r-line{transition:transform .26s cubic-bezier(.2,.7,.2,1),opacity .26s linear;will-change:transform,opacity;opacity:0}
+.r-line span{font-size:32px;color:#c3ccd9}
+.r-line b{margin-left:18px;font-size:46px;color:#fff;transition:opacity .15s linear}
+.r-line.is-pending b{opacity:.45}
+.r-line[data-place="0"]{opacity:1}
+.r-line[data-place="-1"]{opacity:.36;transform:translateY(-68px) scale(.62)}
+.r-line[data-place="1"]{opacity:.36;transform:translateY(68px) scale(.62)}
+.r-line[data-place="-2"]{transform:translateY(-108px) scale(.45)}
+.r-line[data-place="2"]{transform:translateY(108px) scale(.45)}
+/* An open climate line: its neighbours are the values that UP and DOWN lead to. */
+.r-other{opacity:.42;font-size:29px}
+.r-other.is-above{top:36px}
+.r-other.is-below{top:172px}
+.is-open .r-line:not([data-place="0"]){opacity:0}
+.is-open .r-line[data-place="0"] span{opacity:.6}
+.is-open .r-line[data-place="0"] b{text-shadow:0 0 18px var(--c-primary),0 0 5px #000}
+.r-note{top:222px;height:32px;font-size:22px;color:#ffd58a}
+/* Over a map: the lines beside the chosen one need more light, and all of them a shadow. */
+:is(.is-projecting,.has-wall) #g20-menu{text-shadow:0 0 3px #000c,0 0 10px #000a,0 0 22px #0008}
+:is(.is-projecting,.has-wall) .r-line[data-place="1"],:is(.is-projecting,.has-wall) .r-line[data-place="-1"],:is(.is-projecting,.has-wall) .r-other{opacity:.66}
+#g20.is-projecting .is-open .r-line:not([data-place="0"]){opacity:0}

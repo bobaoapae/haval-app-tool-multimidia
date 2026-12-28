@@ -10,7 +10,7 @@
     <path
         android:fillColor="#FF000000"
         android:pathData="M0,0h24v24h-24z" />
-    <group android:scaleX="0.94" android:scaleY="0.94" android:pivotX="12" android:pivotY="12">
+    <group android:scaleX="1.12" android:scaleY="1.12" android:pivotX="12" android:pivotY="12">
     <!-- phone -->
     <path
         android:fillColor="#FFFFFFFF"

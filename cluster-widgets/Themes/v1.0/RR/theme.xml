@@ -1,0 +1,72 @@
+<theme>
+    <name>R&amp;R</name>
+    <description>Céu noturno, velocímetro redondo ou hexagonal e duas asas de luz. Limpo, com o carro e as faixas da central visíveis no meio.</description>
+    <version>1.0.0</version>
+    <thumbnail>thumbnail.png</thumbnail>
+    <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
+    <mainFile>app.html</mainFile>
+    <decentralized>true</decentralized>
+    <minBridgeVersion>1.0.2</minBridgeVersion>
+    <contractVersion>v1.0</contractVersion>
+    <background>car-bg.png</background>
+    <!-- The map goes on softly to both edges, instead of Impulse's black sides (owner, 2026-12-22). Older apps ignore it. -->
+    <mapSides>soft</mapSides>
+    <!-- Turns on Impulse's standard mask: the car's clock, fuel and battery are covered with the wallpaper. -->
+    <nativeMasks>
+        <fuelMask enabled="true" x="0" y="653" width="730" height="67"/>
+        <batteryMask enabled="true" x="1190" y="653" width="730" height="67"/>
+        <topCenterMask enabled="true" x="710" y="0" width="500" height="67"/>
+    </nativeMasks>
+    <AppDefaultPosition>
+        <x>0</x>
+        <y>0</y>
+        <width>1920</width>
+        <height>720</height>
+    </AppDefaultPosition>
+    <!-- The theme draws its own card. x and y are for the driver who picks Impulse's card: below the orb. -->
+    <TurnByTurn owner="theme" x="960" y="372"/>
+    <configurations>
+        <!-- The shape around the speed. Names must match SWITCHES in src/rr-colors.js. -->
+        <configuration>
+            <id>rr_dial</id>
+            <label>Velocímetro</label>
+            <type>combo</type>
+            <options>Redondo, Hexágono</options>
+            <optionImages>dial-redondo.webp, dial-hexagono.webp</optionImages>
+            <default>Redondo</default>
+            <stateVariable>rrDial</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match PALETTES in src/rr-colors.js. -->
+        <configuration>
+            <id>rr_light</id>
+            <label>Luz</label>
+            <type>combo</type>
+            <options>Luar, Champanhe, Aurora, Rubi</options>
+            <optionImages>luz-luar.webp, luz-champanhe.webp, luz-aurora.webp, luz-rubi.webp</optionImages>
+            <default>Luar</default>
+            <stateVariable>rrLight</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Black shapes behind fuel, odometer and battery; the map then runs down to the edge between them. -->
+        <configuration>
+            <id>rr_notch</id>
+            <label>Notch na base</label>
+            <type>combo</type>
+            <options>Desligado, Ligado</options>
+            <default>Desligado</default>
+            <stateVariable>rrNotch</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- With turn-by-turn the speed is on the head-up display; "Mostrar" keeps it on the left too. -->
+        <configuration>
+            <id>rr_route_speed</id>
+            <label>Velocidade com navegação</label>
+            <type>combo</type>
+            <options>Ocultar, Mostrar</options>
+            <default>Ocultar</default>
+            <stateVariable>rrRouteSpeed</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+    </configurations>
+</theme>

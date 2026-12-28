@@ -1,0 +1,385 @@
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent!important}
+[hidden]{display:none!important}
+#g20{
+    position:relative;width:1920px;height:720px;overflow:hidden;isolation:isolate;
+    font-family:Khand,"Arial Narrow",Arial,sans-serif;font-synthesis:none;font-variant-numeric:tabular-nums;color:#f6f9fc;
+    -webkit-font-smoothing:antialiased;
+    /* primary/light/deep come from the colour setting (g20-colors.js) */
+    --g20-primary:#e33149;--g20-light:#ff766f;--g20-deep:#7b1424;
+    --g20-ev:#55b9ff;--g20-regen:#36ef77;--g20-shadow:0 0 6px #000,0 0 14px #000000cc;
+}
+#g20 strong,#g20 b{font-weight:400}
+#g20 em{font-style:normal}
+
+/* ---- sides ----
+ * A map fills the whole panel and the dials sit on it: each side is black under its dial and
+ * opens towards the centre, as in Minimalist. Over a map or app the fade starts early; with
+ * no map, it stays black as far as the car's own dials reach (x 58..525 and 1402..1863).
+ * The stops follow a smoothstep, flat at both ends, so neither edge reads as a line. */
+.g20-fade{position:absolute;top:0;width:820px;height:720px;z-index:1;pointer-events:none}
+.g20-fade-left{left:0;background:linear-gradient(90deg,#000 540px,rgba(0,0,0,0.98) 558px,rgba(0,0,0,0.926) 577px,rgba(0,0,0,0.844) 595px,rgba(0,0,0,0.741) 613px,rgba(0,0,0,0.624) 632px,rgba(0,0,0,0.5) 650px,rgba(0,0,0,0.376) 668px,rgba(0,0,0,0.259) 687px,rgba(0,0,0,0.156) 705px,rgba(0,0,0,0.074) 723px,rgba(0,0,0,0.02) 742px,rgba(0,0,0,0) 760px)}
+.g20-fade-right{right:0;background:linear-gradient(270deg,#000 540px,rgba(0,0,0,0.98) 558px,rgba(0,0,0,0.926) 577px,rgba(0,0,0,0.844) 595px,rgba(0,0,0,0.741) 613px,rgba(0,0,0,0.624) 632px,rgba(0,0,0,0.5) 650px,rgba(0,0,0,0.376) 668px,rgba(0,0,0,0.259) 687px,rgba(0,0,0,0.156) 705px,rgba(0,0,0,0.074) 723px,rgba(0,0,0,0.02) 742px,rgba(0,0,0,0) 760px)}
+.is-projecting .g20-fade-left{background:linear-gradient(90deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
+.is-projecting .g20-fade-right{background:linear-gradient(270deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
+/* G20: the map also fills the inside of the dials. The shadow there follows their curve and clears
+ * towards the middle (g20-gauges.js); only a faint shade stays behind the digits and the menu. */
+.has-foot.is-projecting .g20-fade-left{background:radial-gradient(ellipse 250px 225px at 405px 420px,rgba(0,0,0,0.46) 0%,rgba(0,0,0,0.432) 45%,rgba(0,0,0,0.34) 62%,rgba(0,0,0,0.193) 76%,rgba(0,0,0,0.0598) 89%,rgba(0,0,0,0) 100%)}
+.has-foot.is-projecting .g20-fade-right{background:radial-gradient(ellipse 270px 300px at 415px 400px,rgba(0,0,0,0.34) 0%,rgba(0,0,0,0.32) 45%,rgba(0,0,0,0.252) 62%,rgba(0,0,0,0.143) 76%,rgba(0,0,0,0.0442) 89%,rgba(0,0,0,0) 100%)}
+.g20-map-side{display:none}
+.has-foot.is-projecting .g20-map-side{display:block}
+.has-foot.is-projecting.card-native .g20-map-side.g20-yields-live,.has-foot.is-projecting.is-warning .g20-map-side.g20-yields-live{display:none}
+.g20-hug{fill:none;stroke:#000;stroke-width:130;stroke-opacity:.7}
+.g20-hug.is-wide{stroke-width:400;stroke-opacity:.55}
+
+/* The car's own card (card 0) and its warnings are drawn below this page, on the right. */
+.card-native .g20-fade-right,.is-warning .g20-fade-right,.is-warning #g20-menu{display:none}
+
+/* On card 0 the right dial frames the car's card: the dark around it, its edge and the hole in the
+ * dial's band are drawn in g20-gauges.js. During a warning the car may use everything from x 1402 on,
+ * and its message has a box of its own: no frame and nothing dark there. */
+.g20-card{display:none}
+.card-native .g20-card{display:block}
+.is-warning .g20-card{display:none}
+/* Impulse lets the map run on to x 1498, under the left edge of the car's card. */
+.g20-card-rim{display:none}
+.is-projecting .g20-card-rim{display:block}
+.card-native .g20-yields{mask:url(#g20-hole-card)}
+.is-warning .g20-yields{mask:url(#g20-hole)}
+/* Power in kW, written in the band past the last number of the scale, along its slope. */
+#g20-kw{position:absolute;z-index:4;left:1285px;top:114px;width:140px;text-align:center;font-size:28px;line-height:32px;letter-spacing:.5px;white-space:nowrap;color:#e6edf4;text-shadow:var(--g20-shadow);transform:rotate(5.9deg)}
+#g20-kw.is-regen{color:var(--g20-regen)}
+.no-kw #g20-kw{display:none}
+.card-native .g20-yields-scale,.is-warning .g20-yields-scale,.card-native .g20-yields-live,.is-warning .g20-yields-live{display:none}
+/* Electric: power alone, beside the card. Engine running: power under the upper end of the dial and
+ * rotation over its lower end, both smaller. */
+#g20-aside{display:none;text-shadow:0 0 4px #000,0 0 9px #000,0 0 20px #000000d9,0 0 34px #00000099}
+.card-native #g20-aside,.is-warning #g20-aside{display:block}
+#g20-aside div{position:absolute;z-index:4;left:1312px;display:flex;align-items:flex-end}
+#g20-aside strong{font-size:72px;line-height:62px;letter-spacing:-1px}
+#g20-aside span{margin:0 0 4px 8px;font-size:28px;line-height:25px;color:#e6edf4;white-space:nowrap}
+#g20-aside small{display:block;font-size:22px;line-height:22px}
+#g20-aside .g20-aside-power{top:184px;color:var(--g20-ev)}
+#g20-aside .g20-aside-power span{font-size:38px;line-height:34px;color:inherit}
+#g20-aside .g20-aside-rpm{top:570px}
+#g20-aside.is-engine-off .g20-aside-rpm{display:none}
+#g20-aside.is-engine-off .g20-aside-power{left:1204px;top:372px}
+#g20-aside.is-engine-off strong{font-size:96px;line-height:84px}
+#g20-aside.is-engine-off .g20-aside-power span{margin-bottom:8px;font-size:44px;line-height:40px}
+#g20-aside.is-regen .g20-aside-power{color:var(--g20-regen)}
+
+/* VectorGT's round opening over the same card. */
+.g20-lens{
+    display:none;position:absolute;z-index:1;left:1060px;top:0;width:860px;height:720px;pointer-events:none;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 50px,rgba(0,0,0,.85) 110px,#000 160px);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 50px,rgba(0,0,0,.85) 110px,#000 160px);
+    background:radial-gradient(circle at 573px 420px,rgba(0,0,0,0) 196px,rgba(0,0,0,.5) 209px,#000 222px);
+}
+.card-native .g20-lens{display:block}
+.is-warning .g20-lens{display:block;width:342px;background:#000;-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 50px,rgba(0,0,0,.85) 110px,#000 160px,#000 318px,transparent 342px);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 50px,rgba(0,0,0,.85) 110px,#000 160px,#000 318px,transparent 342px)}
+
+/* Strips where the car draws its clock, fuel and battery. A map covers those by itself. With a
+ * wallpaper, Impulse covers them with the wallpaper (<nativeMasks> in theme.xml, has-insets in
+ * index.html), so these black ones are only for when the driver turned the wallpaper off. */
+.g20-cover{position:absolute;z-index:1;background:#000;pointer-events:none}
+.g20-cover-top{left:710px;top:0;width:500px;height:67px}
+.g20-cover-left{left:0;top:653px;width:730px;height:67px}
+.g20-cover-right{left:1190px;top:653px;width:730px;height:67px}
+.is-projecting .g20-cover-left,.is-projecting .g20-cover-right{display:none}
+.has-insets.has-background:not(.is-projecting) .g20-cover{display:none}
+.is-projecting .g20-cover-top{
+    left:560px;width:800px;height:130px;
+    background:radial-gradient(ellipse 50% 100% at 50% 0,rgba(0,0,0,.85) 0,rgba(0,0,0,.66) 40%,rgba(0,0,0,.24) 75%,rgba(0,0,0,0) 100%);
+}
+
+/* ---- dials ---- */
+#g20-gauges{position:absolute;left:0;top:0;z-index:2}
+#g20-gauges svg{position:absolute;left:0;top:0;pointer-events:none}
+.g20-static{will-change:transform}
+.g20-plate{fill:#04060a;fill-opacity:.8}
+.g20-track{fill:none;stroke:url(#g20-track);stroke-width:3}
+.g20-track-glow{fill:none;stroke:var(--g20-primary);stroke-width:12;stroke-opacity:.5}
+.g20-shade{fill:none;stroke:#000;stroke-opacity:.5}
+.g20-rim{fill:none;stroke:#f4f8fc;stroke-width:4;stroke-linejoin:round}
+.g20-tick{stroke:#fff;stroke-width:4}
+.g20-tick.is-minor{stroke-width:2;stroke-opacity:.7}
+.g20-scale-label{fill:#fff;font-size:33px;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#05070b;stroke-width:5px;stroke-linejoin:round}
+.g20-needle{stroke:#fff;stroke-width:5;stroke-linecap:round}
+.g20-side-fuel{--tone:#64cfff}
+.g20-side-battery{--tone:#63f0ae}
+.g20-side-band{fill:var(--tone);fill-opacity:.12}
+.g20-side-track{fill:none;stroke:var(--tone);stroke-width:2;stroke-opacity:.6}
+.g20-side-rim{fill:none;stroke:#e6edf4;stroke-width:3;stroke-linejoin:round}
+.g20-side-tick{stroke:#05070b;stroke-width:3}
+.g20-symbol{fill:#e6edf4}
+
+/* ---- readings ---- */
+.g20-head,.g20-speed,.g20-level,.g20-odometer,#g20-menu{z-index:4;text-shadow:var(--g20-shadow)}
+.g20-head{position:absolute;left:0;top:0;width:1920px;height:70px}
+.g20-head>*{position:absolute;white-space:nowrap;line-height:1}
+#g20-gear{left:900px;top:3px;width:120px;text-align:center;font-size:66px}
+#g20-clock{right:1040px;top:20px;font-size:34px}
+#g20-mode{left:1040px;top:21px;font-size:31px;letter-spacing:1px;color:#dbe4ec}
+[data-drive="SPORT"] #g20-mode{color:#ff5d5d}
+[data-drive="ECO"] #g20-mode{color:#63f0ae}
+/* Not in the corners: the steering wheel hides them (docs/architecture/display-system.md). */
+#g20-outside{right:1150px;top:21px;font-size:31px;color:#dbe4ec}
+#g20-propulsion{left:1180px;top:21px;font-size:31px;letter-spacing:1px;color:#dbe4ec}
+/* Clear of READY (238..342 x 315..375), the sign (225..315 x 475..565) and ESP (330..430 x 445..545). */
+.g20-speed{position:absolute;left:343px;top:284px;width:196px;height:156px;text-align:center}
+.g20-speed strong{display:block;height:120px;font-size:140px;line-height:132px;letter-spacing:-2px;white-space:nowrap}
+.speed-three .g20-speed strong{font-size:122px;letter-spacing:-3px}
+.g20-speed>span{display:block;font-size:25px;line-height:30px;color:#c3d0db}
+.g20-level{position:absolute;top:630px;font-size:22px;line-height:1;white-space:nowrap;color:#c3d0db}
+.g20-level b{display:block;margin-bottom:8px;font-size:36px;color:#fff}
+.g20-level em{font-size:28px;color:#fff}
+.g20-level-fuel{left:122px}
+.g20-level-battery{right:122px;text-align:right}
+.g20-level-fuel span{margin-left:24px}
+.g20-level-battery span{margin-right:24px}
+.g20-odometer{position:absolute;left:860px;top:682px;width:200px;text-align:center;font-size:23px;line-height:1;white-space:nowrap;color:#c3d0db}
+.g20-odometer em{font-size:29px;color:#fff}
+#g20 .g20-tbt{position:absolute;left:960px;top:24px;transform:translateX(-50%);z-index:5}
+
+/* ---- middle ----
+ * The gear stands large in the middle of the panel, above the car's own drawing. Over a map it is
+ * smaller and higher, clear of the route ahead. With turn-by-turn it makes room: small, under the card.
+ * It is one element that travels by transform, so each change is a single smooth move. Along the foot: clock and driving mode against the ends of the two dials,
+ * odometer in the middle, under the car's own drawing. */
+.has-foot #g20-gear,.has-foot #g20-clock,.has-foot #g20-mode{position:absolute;z-index:4;line-height:1;white-space:nowrap;text-shadow:var(--g20-shadow)}
+.has-foot #g20-gear{left:860px;top:0;width:200px;height:170px;font-size:170px;line-height:170px;text-align:center;transform-origin:50% 0;transform:translateY(176px);transition:transform .45s cubic-bezier(.3,.7,.2,1) .16s}
+.has-foot.is-projecting #g20-gear{transform:translateY(74px) scale(.76);background:radial-gradient(ellipse 45% 50% at 50% 50%,rgba(0,0,0,.6) 0,rgba(0,0,0,.42) 50%,rgba(0,0,0,0) 100%)}
+/* Out of the way at once; back (the delay above) only when the card has almost faded. */
+.has-foot.has-route #g20-gear{transform:translateY(183px) scale(.42);transition-delay:0s}
+.has-foot.has-lanes #g20-gear{transform:translateY(236px) scale(.42)}
+.has-foot #g20-clock{left:634px;right:auto;top:653px;font-size:34px;line-height:34px}
+.has-foot #g20-mode{left:auto;right:634px;top:653px;font-size:32px;line-height:34px;letter-spacing:1px}
+/* Over a map they need a floor of their own: street names run right under them. */
+.has-foot.is-projecting #g20-clock,.has-foot.is-projecting #g20-mode{padding:16px 44px;margin:-16px -44px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.94) 0,rgba(0,0,0,.88) 50%,rgba(0,0,0,.4) 78%,rgba(0,0,0,0) 100%)}
+.no-odometer .g20-odometer{display:none}
+.has-foot .g20-scrim{height:120px}
+
+/* Turn-by-turn: the shared card's elements (shared/tbt/tbtCard.js) in G20's own arrangement. The card
+ * floats between the dials: its sides lean like their ends, the corners are soft, the edge only gains
+ * light towards the foot, where the colour of the theme runs along it. */
+.g20-route-frame,#g20-tbt{opacity:0;visibility:hidden;transform:translateY(-26px) scale(.95);transition:opacity .2s linear,transform .3s ease-in,visibility 0s .3s}
+.has-route .g20-route-frame,.has-route #g20-tbt{opacity:1;visibility:visible;transform:none;transition:opacity .25s linear .1s,transform .4s cubic-bezier(.2,.8,.3,1) .1s,visibility 0s}
+.g20-route-frame{position:absolute;left:640px;top:42px;z-index:4}
+/* The light runs along the foot of the card as it lands. */
+.g20-route-light,.g20-route-glow{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .3s}
+.has-route .g20-route-light,.has-route .g20-route-glow{stroke-dashoffset:0;transition:stroke-dashoffset .55s ease-out .3s}
+.g20-route-frame .is-primary{stop-color:var(--g20-primary)}
+.g20-route-frame .is-deep{stop-color:var(--g20-deep)}
+.g20-route-frame .is-light{stop-color:var(--g20-light)}
+.is-speeding .g20-route-frame{--g20-primary:#e53935;--g20-light:#ff6b66;--g20-deep:#7a1014}
+.g20-route-plate{fill:#070a0f;fill-opacity:.94}
+.g20-route-edge{fill:none;stroke:url(#g20-route-edge);stroke-width:2}
+.g20-route-light,.g20-route-glow{fill:none;stroke:url(#g20-route-light);stroke-width:3;stroke-linecap:round}
+.g20-route-glow{stroke-width:11;stroke-opacity:.28}
+#g20-tbt{position:absolute;z-index:5;left:640px;top:42px;width:640px;height:150px;line-height:1;white-space:nowrap}
+/* The shared card hides itself at once; here it stays until the whole card has faded. */
+#g20-tbt .dashboard-tbt-strip{display:block!important;position:absolute;left:0;top:0;width:640px;height:150px}
+#g20-tbt .dashboard-tbt-glyph{position:absolute;left:88px;top:36px;width:80px;height:80px;font-size:80px;line-height:80px;text-align:center}
+#g20-tbt .dashboard-tbt-glyph svg{display:block;width:80px;height:80px;fill:currentColor}
+/* Exit number in the ring: its centre in the static icon, and in the one drawn from the real angle. */
+#g20-tbt .dashboard-tbt-exit{position:absolute;left:48.9px;top:30.1px;transform:translate(-50%,-50%);font-size:24px;line-height:1}
+#g20-tbt .dashboard-tbt-exit.is-dynamic{left:40px;top:40px;font-size:21px}
+#g20-tbt .dashboard-tbt-exit.is-two-digits{font-size:16px}
+#g20-tbt .dashboard-tbt-distance{position:absolute;left:192px;top:30px;font-size:54px;line-height:50px}
+#g20-tbt .dashboard-tbt-street{position:absolute;left:192px;top:80px;width:382px;overflow:hidden;text-overflow:ellipsis;font-size:34px;line-height:42px;color:#dbe4ec}
+/* What does not fit beside the distance wraps out of sight: first the length of the trip, then its time. */
+#g20-tbt .dashboard-tbt-remaining{position:absolute;right:76px;top:38px;width:252px;height:34px;overflow:hidden;display:flex;flex-flow:row-reverse wrap;font-size:25px;line-height:34px;color:#c3d0db}
+#g20-tbt .is-arrival{order:-2}
+#g20-tbt .is-eta{order:-1}
+#g20-tbt .dashboard-tbt-metric{display:flex;margin-left:10px}
+#g20-tbt .dashboard-tbt-metric-label{display:none}
+#g20-tbt .is-arrival::before{content:"chega ";white-space:pre;font-size:21px;color:#93a2ae}
+#g20-tbt .is-arrival .dashboard-tbt-metric-value{color:#fff}
+/* CarPlay may send only the street and the distance: no arrow is made up for it. */
+#g20-tbt .is-text-only .dashboard-tbt-distance{left:92px}
+#g20-tbt .is-text-only+.dashboard-tbt-text .dashboard-tbt-street{left:76px;width:490px}
+#g20-tbt .is-radar .dashboard-tbt-remaining{display:none}
+#g20-tbt .is-over .dashboard-tbt-distance{color:#ff6b66}
+/* Lanes, under the card: the route's arrows are white, the others dim. */
+#g20-tbt .dashboard-tbt-lanes{position:absolute;left:50%;top:143px;transform:translateX(-50%);max-width:480px;overflow:hidden;padding:2px 12px;background:#070a0fe6;border-radius:12px;display:flex!important;opacity:0}
+.has-lanes #g20-tbt .dashboard-tbt-lanes{opacity:1;transition:opacity .25s linear .2s}
+#g20-tbt .dashboard-tbt-lane{flex:none;width:52px;height:44px;padding:3px 7px;color:#fff}
+#g20-tbt .dashboard-tbt-lane svg{display:block;width:38px;height:38px}
+#g20-tbt .dashboard-tbt-lane .is-off{opacity:.3}
+
+/* ---- driven wheels ----
+ * Right of the car's ESP lamp, as tall as it: the axles seen from above, front on top. White drives,
+ * green recovers, dim rests. */
+.g20-axles{position:absolute;z-index:4;left:450px;top:462px;height:58px;display:flex;align-items:center;text-shadow:var(--g20-shadow)}
+#g20-wheels{flex:none;fill:none;stroke:#ffffff59}
+#g20-wheels.is-off{display:none}
+.g20-body{stroke-width:1.5;stroke:#ffffff38}
+.g20-shaft{stroke-width:2}
+.g20-axle{stroke-width:3}
+#g20-wheels .g20-axle{stroke-width:2}
+#g20-wheels .is-tyre{stroke-width:4.5;stroke-linecap:round}
+#g20-wheels.front-drives .is-front,#g20-wheels.rear-drives .is-rear,#g20-wheels.front-drives.rear-drives .g20-shaft{stroke:#dfe7ee}
+#g20-wheels.front-recovers .is-front,#g20-wheels.rear-recovers .is-rear{stroke:var(--g20-regen)}
+#g20-traction{margin-left:12px;font-size:31px;line-height:34px;letter-spacing:1px;color:#c3d0db}
+#g20-wheels.is-off+#g20-traction{margin-left:0}
+#g20-traction.is-both{color:#fff}
+
+/* ---- trays and bars ---- */
+.has-foot .g20-tray{position:absolute;z-index:4;white-space:nowrap;line-height:1;text-shadow:var(--g20-shadow)}
+.has-foot .g20-tray{top:654px;font-size:29px;line-height:32px;letter-spacing:.5px;color:#dbe4ec;white-space:pre}
+#g20-temps{right:1343px}
+.has-foot #g20-propulsion{left:1343px;top:654px;font-size:29px;letter-spacing:1px}
+.has-foot #g20-regen{left:1420px;font-size:26px;color:#8fe9b0}
+.card-native #g20-regen,.is-warning #g20-regen{display:none}
+.g20-rpm-bars{fill:none;stroke:#ffffff26;stroke-width:9}
+.g20-rpm-bars ellipse{stroke:none}
+.g20-rpm-bars.is-off{display:none}
+.g20-rpm-bars .is-on{stroke:#e9f0f6}
+.g20-regen-bars{position:absolute;left:0;top:0;z-index:2;pointer-events:none;fill:none;stroke:#ffffff2e;stroke-width:8}
+.g20-regen-bars.is-off{display:none}
+.g20-regen-bars .is-on{stroke:#23a857}
+.g20-regen-bars.is-recovering .is-on{stroke:#5dff97}
+.g20-scrim{display:none;position:absolute;z-index:1;left:540px;bottom:0;width:840px;height:200px;pointer-events:none;
+    background:radial-gradient(ellipse 50% 100% at 50% 100%,rgba(0,0,0,.88) 0,rgba(0,0,0,.7) 45%,rgba(0,0,0,.26) 76%,rgba(0,0,0,0) 100%)}
+.is-projecting .g20-scrim{display:block}
+/* Over a map the trays get a dark floor of their own. */
+.has-foot.is-projecting::before,.has-foot.is-projecting::after{content:"";position:absolute;z-index:1;top:644px;width:290px;height:46px;background:#04060a;opacity:.8}
+.has-foot.is-projecting::before{left:330px;-webkit-clip-path:polygon(0 0,290px 0,290px 18px,262px 46px,0 46px);clip-path:polygon(0 0,290px 0,290px 18px,262px 46px,0 46px)}
+.has-foot.is-projecting::after{right:330px;-webkit-clip-path:polygon(0 0,290px 0,290px 46px,28px 46px,0 18px);clip-path:polygon(0 0,290px 0,290px 46px,28px 46px,0 18px)}
+/* A warning may start at x 1402. */
+.is-warning.has-foot::after{right:518px!important;width:102px!important;-webkit-clip-path:polygon(0 0,102px 0,102px 46px,28px 46px,0 18px)!important;clip-path:polygon(0 0,102px 0,102px 46px,28px 46px,0 18px)!important}
+/* The top ends at the height of the dials: nothing of the map, or of the car's own middle panel, shows
+ * above their lines. */
+#g20.has-foot .g20-cover-top{display:block;left:0;width:1920px;height:190px;background:linear-gradient(180deg,#000 0,#000 66px,rgba(0,0,0,.93) 86px,rgba(0,0,0,.74) 106px,rgba(0,0,0,.46) 128px,rgba(0,0,0,.2) 150px,rgba(0,0,0,.05) 172px,rgba(0,0,0,0) 190px)}
+#g20.has-foot.is-warning .g20-cover-top{width:1402px}
+
+/* ---- menu: the inside of the right dial ---- */
+#g20-menu{position:absolute;left:1346px;top:196px;width:280px;height:424px}
+.g20-menu-head{height:52px;text-align:center}
+.g20-menu-head h2{margin:0;font-size:30px;line-height:34px;font-weight:400;letter-spacing:.5px}
+.g20-dots{display:flex;justify-content:center;margin-top:5px}
+.g20-dots i{width:16px;height:4px;margin:0 3px;background:#ffffff40}
+.g20-dots i.is-on{background:var(--g20-light)}
+#g20-menu section{position:absolute;left:0;top:62px;width:280px;height:318px}
+#g20-menu footer{position:absolute;left:-15px;bottom:0;width:310px;line-height:34px;text-align:center;font-size:23px;white-space:nowrap;color:#b9c6d1}
+#g20-menu footer.is-note{color:#ffd166}
+/* Pages without rows move as a whole; rows and tiles are cut to the dial's curve by g20-menu.js. */
+#g20-menu.is-curved [data-page="power"],#g20-menu.is-curved [data-page="graph"]{left:44px}
+.g20-cut{position:relative;box-sizing:border-box}
+.g20-edge{position:absolute;left:0;top:0;width:4px;height:100%}
+.is-curved .g20-edge{width:100%;background:#ffffff4d}
+.g20-row.is-focused>.g20-edge{background:var(--g20-light)}
+
+.g20-metric{position:relative;height:118px;text-align:center}
+.g20-metric strong{font-size:108px;line-height:118px;letter-spacing:-2px}
+.g20-metric span{position:absolute;left:217px;bottom:21px;font-size:25px;line-height:1;text-align:left;white-space:nowrap;color:#c3d0db}
+.g20-metric small{display:block;font-size:19px}
+.g20-metric-rpm{margin-top:10px}
+.g20-metric-kw{margin-top:32px;color:var(--g20-ev)}
+.g20-metric-kw span{color:inherit}
+.g20-metric-kw::before{content:"";position:absolute;left:40px;top:-16px;width:210px;height:2px;background:#ffffff40}
+.is-regen .g20-metric-kw{color:var(--g20-regen)}
+.is-engine-off .g20-metric-rpm{opacity:.35}
+/* G20: without the engine, power stands alone in the middle. */
+.is-curved .g20-metric-kw span{font-size:44px}
+.is-curved.is-engine-off .g20-metric-rpm,.is-curved.is-engine-off .g20-metric-kw::before{display:none}
+/* There it is the speed's twin (.g20-speed): same type, same line, mirrored across the middle. */
+.is-curved.is-engine-off .g20-metric-kw{position:absolute;left:-9px;top:26px;width:196px;height:156px;margin:0}
+.is-curved.is-engine-off .g20-metric-kw strong{display:block;height:120px;font-size:140px;line-height:132px}
+.is-curved.is-engine-off .g20-metric-kw.is-wide strong{font-size:122px;letter-spacing:-3px}
+.is-curved.is-engine-off .g20-metric-kw span{position:static;display:block;font-size:34px;line-height:30px;text-align:center}
+
+.g20-graph{display:flex;align-items:flex-end;height:142px;border-bottom:2px solid #ffffff60}
+.g20-graph i{flex:1;height:100%;margin:0 1px;background:var(--g20-primary);transform:scaleY(0);transform-origin:bottom}
+.g20-graph i.is-regen{background:var(--g20-regen)}
+.g20-graph-foot{display:flex;justify-content:space-between;font-size:21px;line-height:34px;color:#b9c6d1}
+
+.g20-metric-trip strong{font-size:84px}
+.g20-metric-trip span{position:static;margin-left:8px}
+.g20-metric-kw.is-wide span{left:235px}
+#g20-menu dl{margin:12px 0 0}
+#g20-menu dl div{display:flex;justify-content:space-between;align-items:center;height:54px;border-top:1px solid #ffffff2e}
+#g20-menu dt{font-size:26px;color:#c3d0db}
+#g20-menu dd{margin:0;font-size:31px}
+
+.g20-tires{position:relative;height:270px}
+.g20-car{position:absolute;left:82px;top:26px;width:116px;height:218px;fill:none;stroke:#c3d0db;stroke-width:2.5}
+.g20-tire{position:absolute;width:84px;text-align:center;font-size:46px;line-height:1}
+.g20-tire-FL,.g20-tire-RL{left:0}
+.g20-tire-FR,.g20-tire-RR{right:0}
+.g20-tire-FL,.g20-tire-FR{top:54px}
+.g20-tire-RL,.g20-tire-RR{top:172px}
+.g20-unit{margin:0;text-align:center;font-size:24px;color:#b9c6d1}
+/* G20: the car from above, in the middle of the dial's free space; a line ties each reading to its
+ * tyre. The pictures are in g20-cars.css. */
+#g20-menu.is-curved [data-page="tires"]{left:28px;top:88px}
+.is-curved .g20-tires{width:268px;height:276px}
+.is-projecting .is-curved .g20-tires::before{content:"";position:absolute;left:-30px;top:-20px;width:328px;height:340px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.6) 0,rgba(0,0,0,.5) 60%,rgba(0,0,0,0) 100%)}
+.is-curved .g20-unit{position:relative;width:268px;line-height:30px}
+.g20-car-top{position:absolute;left:70px;top:2px;width:128px;height:270px;background-position:50% 0;background-repeat:no-repeat;background-size:auto 270px}
+.g20-leads{position:absolute;left:0;top:0;fill:none;stroke:var(--g20-light);stroke-opacity:.75;stroke-width:2}
+.is-curved .g20-tire{width:64px;font-size:54px}
+.is-curved .g20-tire-FL,.is-curved .g20-tire-FR{top:27px}
+.is-curved .g20-tire-RL,.is-curved .g20-tire-RR{top:185px}
+
+.g20-row{display:flex;align-items:center;height:58px;padding:0 10px 0 16px;margin-bottom:5px;font-size:28px;white-space:nowrap;background:#ffffff0d}
+.g20-row span{flex:1;color:#dbe4ec}
+.g20-row b{color:#fff}
+.g20-row.is-pending b{opacity:.45}
+.g20-row.is-focused{background:linear-gradient(90deg,#ffffff14,var(--g20-deep))}
+.g20-swatch{width:26px;height:26px;margin-right:14px;border:2px solid #ffffffa6;border-radius:50%}
+.g20-row.is-active b::after{content:"";display:block;width:10px;height:20px;margin:0 8px 6px 0;border:solid #fff;border-width:0 4px 4px 0;transform:rotate(45deg)}
+
+/* On the dial's curve the rows have no box: a light tone grows towards the curve, and the chosen one
+ * is told by the colour of its text. */
+.is-curved .g20-row,.is-curved .g20-ac{background:linear-gradient(90deg,#ffffff00 15%,#ffffff12)}
+.is-curved .g20-row.is-focused{background:linear-gradient(90deg,#ffffff00 5%,var(--g20-deep))}
+.is-curved .g20-row>.g20-edge,.is-curved .g20-ac>.g20-edge{background:#ffffff2b}
+.is-curved .g20-row.is-focused b,.is-curved [data-page="look"] .is-focused span,.is-curved:not(.is-open) .g20-row.is-active span{color:var(--g20-light)}
+.is-curved [data-page="look"] .g20-row{flex-direction:row-reverse}
+.is-curved [data-page="look"] .g20-row span{text-align:right}
+/* Title: to the left, with the two keys that change the page beside it. */
+.is-curved .g20-dots{display:none}
+.is-curved .g20-menu-head h2{position:absolute;left:58px;top:4px;line-height:30px;white-space:nowrap}
+.is-curved.has-pages .g20-menu-head h2::before,.is-curved.has-pages .g20-menu-head h2::after{content:"";position:absolute;left:-23px;border:solid transparent;border-width:0 7px;color:var(--g20-light)}
+.is-curved.has-pages .g20-menu-head h2::before{top:3px;border-bottom:9px solid}
+.is-curved.has-pages .g20-menu-head h2::after{top:18px;border-top:9px solid}
+/* Page names. Each part moves once, by transform, opacity or dash offset, in its own small box. It opens
+ * line, bars, names; it closes the other way round. */
+.g20-pager{position:absolute;left:0;top:0;pointer-events:none;visibility:hidden;transition:visibility 0s .5s}
+.is-paging .g20-pager{visibility:visible;transition-delay:0s}
+.g20-pager::before{content:"";position:absolute;left:-250px;top:70px;width:300px;height:250px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.78) 0,rgba(0,0,0,.66) 45%,rgba(0,0,0,.24) 78%,rgba(0,0,0,0) 100%);opacity:0;transition:opacity .16s linear}
+.is-paging .g20-pager::before{opacity:1;transition:opacity .2s linear .24s}
+.g20-pager svg{position:absolute;left:-20px;top:0}
+.g20-pager path{fill:none;stroke:var(--g20-light);stroke-width:3;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .28s ease-in .18s}
+.is-paging .g20-pager path{stroke-dashoffset:0;transition:stroke-dashoffset .3s ease-out}
+.g20-pager i{position:absolute;left:-19px;top:123px;width:6px;height:42px;background:#ffffff73;transform:scaleY(0);transform-origin:top;transition:transform .1s linear .16s}
+.g20-pager i:nth-of-type(2){top:171px;background:var(--g20-light);transition-delay:.08s}
+.g20-pager i:nth-of-type(3){top:219px;transition-delay:0s}
+.is-paging .g20-pager i{transform:none;transition:transform .12s linear .26s}
+.is-paging .g20-pager i:nth-of-type(2){transition-delay:.34s}
+.is-paging .g20-pager i:nth-of-type(3){transition-delay:.42s}
+.g20-pager div{position:absolute;right:30px;top:75px;width:170px;transition:transform .2s ease-out}
+.g20-pager span{display:block;height:48px;font-size:26px;line-height:42px;text-align:right;white-space:nowrap;color:#dbe4ec;text-shadow:0 0 4px #000,0 0 9px #000,0 0 20px #000000d9,0 0 34px #00000099;opacity:0;transform:translateX(14px);transition:opacity .14s linear,transform .14s ease-in}
+.g20-pager span:nth-child(3){font-size:32px;color:var(--g20-light)}
+.is-paging .g20-pager span:nth-child(2),.is-paging .g20-pager span:nth-child(3),.is-paging .g20-pager span:nth-child(4){opacity:1;transform:none;transition:opacity .2s linear .36s,transform .2s ease-out .36s}
+.is-paging .g20-pager span:nth-child(2),.is-paging .g20-pager span:nth-child(4){opacity:.8}
+.is-curved .g20-swatch{margin:0 0 0 14px}
+.is-curved .g20-row.is-active b::after{display:none}
+
+.g20-ac{height:122px;margin-bottom:10px;padding:8px 14px 0 16px;background:#ffffff0d}
+.g20-ac>span{display:block;font-size:25px;line-height:1;color:#c3d0db}
+.g20-ac>strong{display:block;position:relative;font-size:62px;line-height:62px;text-align:center}
+/* The one the wheel changes: its value takes the colour and shows up and down arrows beside it. */
+.g20-ac.is-focused>strong{color:var(--g20-light)}
+.g20-ac.is-focused>strong::before,.g20-ac.is-focused>strong::after{content:"";position:absolute;left:50%;margin-left:-90px;border:solid transparent;border-width:0 9px}
+.g20-ac.is-focused>strong::before{top:13px;border-bottom:12px solid}
+.g20-ac.is-focused>strong::after{top:33px;border-top:12px solid}
+.g20-rail{height:6px;margin-top:8px;background:linear-gradient(90deg,#3f9dff77,#ff4d4d77)}
+.g20-rail i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:left}
+.g20-fan{display:flex;margin-top:6px}
+.g20-fan i{flex:1;height:10px;margin:0 2px;background:#ffffff2e}
+.g20-fan i.is-on{background:#fff}
+.g20-ac-flags{display:flex;box-sizing:border-box}
+.g20-ac-flags b{flex:1;margin:0 4px;font-size:25px;line-height:42px;text-align:center;color:#7d8b96}
+.g20-ac-flags b.is-on{color:var(--g20-light)}

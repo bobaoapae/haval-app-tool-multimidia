@@ -14,7 +14,7 @@ for (const directory of [path.join(root, 'dist'), published]) {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, 'app.html'), html);
 }
-for (const file of ['theme.xml', 'thumbnail.png']) {
+for (const file of ['theme.xml', 'thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp']) {
     if (!fs.existsSync(path.join(root, file))) throw new Error(`Missing ${file}`);
     fs.copyFileSync(path.join(root, file), path.join(published, file));
 }

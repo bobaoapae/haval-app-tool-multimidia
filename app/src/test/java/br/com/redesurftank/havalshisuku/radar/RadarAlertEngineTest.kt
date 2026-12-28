@@ -119,9 +119,15 @@ class RadarAlertEngineTest {
     }
 
     @Test
-    fun `two-way road, camera facing the other way never alerts`() {
-        val index = index(listOf(camera(800.0, bearing = 180f)), listOf(northRoad()))
-        assertTrue(drive(RadarAlertEngine(), index, 0.0, 1_000.0).events.isEmpty())
+    fun `ANTT traffic direction limits the approach but OSM orientation does not`() {
+        val osm = camera(800.0, bearing = 180f)
+        val antt = osm.copy(source = RadarCamera.Source.ANTT)
+        for (roads in listOf(listOf(northRoad()), emptyList())) {
+            val osmRun = drive(RadarAlertEngine(), index(listOf(osm), roads), 0.0, 1_000.0)
+            val anttRun = drive(RadarAlertEngine(), index(listOf(antt), roads), 0.0, 1_000.0)
+            assertEquals(listOf(Event.APPROACH, Event.NEAR), osmRun.events.map { it.second })
+            assertTrue(anttRun.events.isEmpty())
+        }
     }
 
     @Test
@@ -161,8 +167,27 @@ class RadarAlertEngineTest {
         val index = index(listOf(camera(600.0)), listOf(northRoad()))
         val engine = RadarAlertEngine()
         drive(engine, index, 0.0, 700.0)
-        val again = drive(engine, index, 700.0, 900.0, startMs = 60_000L)
+        // GPS jumps back before the passage point with the same course, then closes again.
+        val again = drive(engine, index, 400.0, 700.0, startMs = 60_000L)
         assertTrue(again.events.isEmpty())
+        // A genuine opposite approach can reacquire the camera after two closing fixes.
+        assertNull(fix(engine, index, 900.0, 180f, 90_000L).alert)
+        assertEquals(Event.APPROACH, fix(engine, index, 880.0, 180f, 91_000L).event)
+    }
+
+    private fun fix(engine: RadarAlertEngine, index: RadarIndex, north: Double, course: Float, timeMs: Long): RadarAlertEngine.Update {
+        val (lat, lon) = at(north)
+        return engine.onFix(Fix(lat, lon, course, 15f, timeMs), 54.0, config, index)
+    }
+
+    @Test
+    fun `reversal before a camera allows reacquisition on return`() {
+        val index = index(listOf(camera(600.0)), listOf(northRoad()))
+        val engine = RadarAlertEngine()
+        assertEquals(Event.APPROACH, drive(engine, index, 0.0, 300.0).events.single().second)
+        assertNull(fix(engine, index, 285.0, 180f, 21_000L).alert)
+        assertNull(fix(engine, index, 270.0, 0f, 22_000L).alert)
+        assertEquals(Event.APPROACH, fix(engine, index, 285.0, 0f, 23_000L).event)
     }
 
     @Test

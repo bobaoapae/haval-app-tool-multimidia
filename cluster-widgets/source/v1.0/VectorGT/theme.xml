@@ -1,0 +1,144 @@
+<theme>
+    <name>VectorGT</name>
+    <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
+    <version>1.0.0</version>
+    <thumbnail>thumbnail.png</thumbnail>
+    <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
+    <mainFile>app.html</mainFile>
+    <decentralized>true</decentralized>
+    <minBridgeVersion>1.0.2</minBridgeVersion>
+    <contractVersion>v1.0</contractVersion>
+    <background>car-bg.png</background>
+    <!-- Standard v1 masks use the same wallpaper under the factory strips. -->
+    <nativeMasks>
+        <fuelMask enabled="true" x="0" y="653" width="730" height="67"/>
+        <batteryMask enabled="true" x="1190" y="653" width="730" height="67"/>
+        <topCenterMask enabled="true" x="710" y="0" width="500" height="67"/>
+    </nativeMasks>
+    <!-- The map fills the panel, as in G20 and R&R; the dials and footer sit on top (owner 2026-12-21: the smaller
+         1440 x 540 window left a bare strip between the map and the odometer). -->
+    <AppDefaultPosition>
+        <x>0</x>
+        <y>0</y>
+        <width>1920</width>
+        <height>720</height>
+    </AppDefaultPosition>
+    <!-- Keep the host fallback position when the driver selects the standard card. -->
+    <TurnByTurn owner="theme" x="960" y="80"/>
+    <configurations>
+        <!-- First: the settings of the inner bars below do not apply while it is on (owner 2026-12-26). -->
+        <configuration>
+            <id>vector_gt_hide_inner_bars</id>
+            <label>Ocultar barras internas</label>
+            <type>boolean</type>
+            <default>false</default>
+            <stateVariable>vectorGTHideInnerBars</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match PALETTES in src/profiles.js. Only Adaptativo follows the driving mode. Pictures: bake-options.py. -->
+        <configuration>
+            <id>vectorGT_profile</id>
+            <label>Cor</label>
+            <type>combo</type>
+            <options>Adaptativo, Azul Polar, Vermelho Sport, Violeta</options>
+            <optionImages>opcao-cor-adaptativo.webp, opcao-cor-azul-polar.webp, opcao-cor-vermelho-sport.webp, opcao-cor-violeta.webp</optionImages>
+            <default>Adaptativo</default>
+            <stateVariable>vectorGTProfile</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_wallpaper</id>
+            <label>Papel de parede</label>
+            <type>combo</type>
+            <options>Gradiente, Prisma, Fluxo, Matriz, Dark Diamonds</options>
+            <optionImages>opcao-fundo-gradiente.webp, opcao-fundo-prisma.webp, opcao-fundo-fluxo.webp, opcao-fundo-matriz.webp, opcao-fundo-dark-diamonds.webp</optionImages>
+            <default>Gradiente</default>
+            <stateVariable>vectorGTWallpaper</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match SHEETS in src/profiles.js. Only with Adaptativo in Normal; Sport, Eco and the fixed colours have their own. -->
+        <configuration>
+            <id>vector_gt_sheets</id>
+            <label>Cor das barras (Adaptativo, modo Normal)</label>
+            <type>combo</type>
+            <options>Dourado, Azul gelo, Bronze, Azul M, Platina, Grafite e ciano, Cinza escuro, Personalizada</options>
+            <optionImages>opcao-barras-dourado.webp, opcao-barras-azul-gelo.webp, opcao-barras-bronze.webp, opcao-barras-azul-m.webp, opcao-barras-platina.webp, opcao-barras-grafite-e-ciano.webp, opcao-barras-cinza-escuro.webp, opcao-barras-personalizada.webp</optionImages>
+            <default>Dourado</default>
+            <stateVariable>vectorGTSheets</stateVariable>
+            <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
+        </configuration>
+        <!-- The colour of the option Personalizada above; <options> are only suggestions, the picker takes any colour. -->
+        <configuration>
+            <id>vector_gt_custom_sheet</id>
+            <label>Cor da opção Personalizada</label>
+            <type>color</type>
+            <options>#FF7A2F, #E5383B, #FF5CA8, #9B5CFF, #4A7DFF, #2EC4B6, #3DDC84, #FFD23F</options>
+            <default>#FF7A2F</default>
+            <stateVariable>vectorGTCustomSheet</stateVariable>
+            <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
+        </configuration>
+        <!-- Names must match SPEED_BARS in src/profiles.js. -->
+        <configuration>
+            <id>vector_gt_speed_bars</id>
+            <label>Barras internas na tela Velocidade</label>
+            <type>combo</type>
+            <options>2 barras, 1 barra</options>
+            <optionImages>opcao-velocidade-2-barras.webp, opcao-velocidade-1-barra.webp</optionImages>
+            <default>2 barras</default>
+            <stateVariable>vectorGTSpeedBars</stateVariable>
+            <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
+        </configuration>
+        <!-- Names must match BARS in src/profiles.js. -->
+        <configuration>
+            <id>vector_gt_bars</id>
+            <label>Animação das barras</label>
+            <type>combo</type>
+            <options>Reflexos, Listras, Brilho, Pirâmides</options>
+            <optionImages>opcao-animacao-reflexos.webp, opcao-animacao-listras.webp, opcao-animacao-brilho.webp, opcao-animacao-piramides.webp</optionImages>
+            <default>Reflexos</default>
+            <stateVariable>vectorGTBars</stateVariable>
+            <group>Aparência</group>
+            <disabledWhen>vector_gt_hide_inner_bars=true</disabledWhen>
+        </configuration>
+        <!-- The facets below rpm and power. Off, both readings move down into their place. -->
+        <configuration>
+            <id>vector_gt_power_animation</id>
+            <label>Animação da potência</label>
+            <type>combo</type>
+            <options>Ligada, Desligada</options>
+            <optionImages>opcao-potencia-ligada.webp, opcao-potencia-desligada.webp</optionImages>
+            <default>Ligada</default>
+            <stateVariable>vectorGTPowerAnimation</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_odometer</id>
+            <label>Hodômetro</label>
+            <type>boolean</type>
+            <default>true</default>
+            <stateVariable>vectorGTOdometer</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_temperatures</id>
+            <label>Temperaturas</label>
+            <type>combo</type>
+            <options>Externa, Interna e externa</options>
+            <default>Externa</default>
+            <stateVariable>vectorGTTemperatures</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_clock</id>
+            <label>Formato da hora</label>
+            <type>combo</type>
+            <options>24h, 12h</options>
+            <default>24h</default>
+            <stateVariable>vectorGTClock</stateVariable>
+            <group>Informações</group>
+        </configuration>
+    </configurations>
+</theme>

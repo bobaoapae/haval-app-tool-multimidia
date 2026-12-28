@@ -685,7 +685,18 @@ object DisplayAppLauncher {
         ) {
             return cachedAndroidAutoAudioPlaybackEvidence
         }
+        if (!forceRefresh && cachedAt > 0L && isOnMainThread()) {
+            // See [snapshotForNonBlockingRead]: the bottom bar asks from the main thread.
+            refreshInBackground(audioEvidenceRefreshPending, "AA audio evidence") {
+                readAndroidAutoAudioPlaybackEvidence(reason)
+            }
+            return cachedAndroidAutoAudioPlaybackEvidence
+        }
+        return readAndroidAutoAudioPlaybackEvidence(reason)
+    }
 
+    private fun readAndroidAutoAudioPlaybackEvidence(reason: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
         val dump =
             if (ShizukuUtils.isShizukuAvailable()) {
                 ShizukuUtils.runCommandAndGetOutput(
@@ -869,12 +880,13 @@ object DisplayAppLauncher {
         Log.w(TAG, "[$reason] Desired Android Auto display set to $displayId")
     }
 
-    fun isAutoMoveProjectionToClusterEnabled(): Boolean {
-        return getPrefs().getBoolean(
-            br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.AUTO_MOVE_PROJECTION_TO_CLUSTER.key,
-            true
-        )
-    }
+    /**
+     * Always false since the "Mover navegação para o cluster ao iniciar" setting was removed
+     * (owner, 2026-11-27): the AA map Service and the CarPlay cluster flow own D3 now, so the
+     * startup auto-launch never moves the full AA/CarPlay projection there. An explicit
+     * send-to-display from the UI is unaffected (see [resolveAutoLaunchConfig]).
+     */
+    fun isAutoMoveProjectionToClusterEnabled(): Boolean = false
 
     /**
      * Gate for the startup auto-launch only (InstrumentProjector2.triggerAutoLaunch).
@@ -888,8 +900,8 @@ object DisplayAppLauncher {
      * UI must still be able to put projection on the cluster. The setting only covers the
      * automatic move at start.
      *
-     * Coerces a copy instead of rewriting the stored config, so switching the setting back
-     * on restores cluster launch with no reconfiguration.
+     * Coerces a copy instead of rewriting the stored config, so the stored D3 choice is kept
+     * as it was.
      */
     fun resolveAutoLaunchConfig(config: DisplayAppConfig): DisplayAppConfig {
         if (config.displayId != 3) return config
@@ -899,7 +911,7 @@ object DisplayAppLauncher {
         Log.w(
             TAG,
             "[AUTO_LAUNCH_CLUSTER_GATE] ${config.packageName} configured for D3 but " +
-                    "autoMoveProjectionToCluster is off; auto-launching on D0 instead"
+                    "auto-move to the cluster is retired; auto-launching on D0 instead"
         )
         return config.copy(displayId = 0)
     }
@@ -2827,8 +2839,8 @@ object DisplayAppLauncher {
             }
         }
         if (displayId == 0) {
-            // End at the bottom bar's top edge, not under it (the bar is 60 dp; the
-            // system overscan is only the 20 dp touch margin). The AA App patch
+            // End at the bottom bar's top edge, not under it (the bar is 60 dp, 90 in the
+            // large size; by default the system overscan is 40 dp less). The AA App patch
             // (v2.7) keeps this window height, so the projection ends here.
             val bar = br.com.redesurftank.havalshisuku.services.BottomBarService.occupiedHeightPx()
             if (bar in 1 until res.second) return intArrayOf(0, 0, res.first, res.second - bar)
@@ -7914,10 +7926,8 @@ object DisplayAppLauncher {
         if (!config.overrideThemeDimensions && config.displayId == 0) {
             val barEnabled = prefs.getBoolean(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR.key, false)
             if (barEnabled) {
-                val overscanPx = getOverscanForPackage(config.packageName)
-                if (overscanPx > 0 && height > overscanPx) {
-                    height -= overscanPx
-                }
+                val limit = applyOverscanToDisplay0Height(config.packageName, y + height)
+                if (limit > y) height = limit - y
             }
         }
 
@@ -8069,8 +8079,9 @@ object DisplayAppLauncher {
         if (!barEnabled) return y2
         val overscanPx = getOverscanForPackage(packageName)
         if (overscanPx <= 0) return y2
-        val adjusted = y2 - overscanPx
-        return if (adjusted > 0) adjusted else y2
+        // Never below the bar's top edge. A saved height may already end there: do not cut it twice.
+        val limit = getDisplayResolution(0).second - overscanPx
+        return if (limit > 0) minOf(y2, limit) else y2
     }
 
     /**
@@ -8093,6 +8104,7 @@ object DisplayAppLauncher {
                 val pkg = findPackageNameForStack(stackId, stackList) ?: continue
                 if (pkg == "com.android.systemui") continue
                 if (pkg == App.getContext().packageName) continue // skip self
+                if (keepsFullDisplay0(pkg)) continue
 
                 // Only resize apps that Impulse manages (have an effective config).
                 // getOrCreateDefaultConfig falls back to a sensible Display 0 default
@@ -8116,7 +8128,131 @@ object DisplayAppLauncher {
 
     @JvmStatic
     fun reapplyDisplay0BoundsForOverscanAsync() {
-        scope.launch { reapplyDisplay0BoundsForOverscan() }
+        scope.launch {
+            reapplyDisplay0BoundsForOverscan()
+            fitDisplay0AppsToBar("reapply")
+        }
+    }
+
+    internal fun isProjectionPackage(packageName: String): Boolean =
+        isCarPlayPackage(packageName) || isAndroidAutoPackage(packageName)
+
+    /** Height of the bar on display 0, 0 while it is hidden or turned off. */
+    private fun display0BarHeightPx(): Int =
+        if (getPrefs().getBoolean(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR.key, false)) {
+            BottomBarService.occupiedHeightPx()
+        } else {
+            0
+        }
+
+    /** The user's per-app height corrections, parsed again only when the saved text changes. */
+    @Volatile private var heightAdjusts: Pair<String, Map<String, Int>> = "" to emptyMap()
+
+    private fun heightAdjustPx(packageName: String): Int {
+        val json = getPrefs().getString(SharedPreferencesKeys.BOTTOM_BAR_OVERRIDES.key, null) ?: return 0
+        if (heightAdjusts.first != json) {
+            val parsed = try {
+                val type = object : TypeToken<Map<String, Map<String, Int>>>() {}.type
+                gson.fromJson<Map<String, Map<String, Int>>>(json, type).orEmpty()
+                    .mapValues { (_, v) ->
+                        v[br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.ADJUST_KEY] ?: 0
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "[BAR_FIT] unreadable per-app settings", e)
+                emptyMap()
+            }
+            heightAdjusts = json to parsed
+        }
+        return heightAdjusts.second[packageName] ?: 0
+    }
+
+    @Volatile private var ownMainBounds: Pair<String, Set<String>> = "" to emptySet()
+
+    /** Apps the user gave raw bounds on display 0; parsed again only when the saved text changes. */
+    private fun packagesWithOwnMainBounds(): Set<String> {
+        val json = getPrefs().getString(SharedPreferencesKeys.DISPLAY_APP_CONFIGS.key, null) ?: return emptySet()
+        if (ownMainBounds.first != json) {
+            ownMainBounds = json to getAllConfigs()
+                .filter { it.displayId == 0 && it.overrideThemeDimensions }
+                .map { it.packageName }.toSet()
+        }
+        return ownMainBounds.second
+    }
+
+    /** Where an app's window ends on display 0. */
+    private fun display0BottomFor(packageName: String): Int =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.bottomFor(
+            packageName, getDisplayResolution(0).second, display0BarHeightPx(), heightAdjustPx(packageName)
+        )
+
+    /** Factory screens that must not be resized, see BottomBarGeometry.keepsFullDisplay. */
+    private fun keepsFullDisplay0(packageName: String): Boolean =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.keepsFullDisplay(packageName, heightAdjustPx(packageName))
+
+    private val barFitLock = Any()
+    /** stackId -> (bottom, tries): a stack that refuses the size must not cost a command per second. */
+    private val barFitTries = mutableMapOf<Int, Pair<Int, Int>>()
+    private const val BAR_FIT_MAX_TRIES = 3
+    /** Screen in front when the last fit ran; see [fitDisplay0AppsToBar]. */
+    private var barFitFront: String? = null
+    private const val BAR_FIT_SECOND_PASS_MS = 1500L
+
+    /**
+     * Ends every full-width app window on display 0 at the bar's top edge (or at the display's end
+     * when the bar is hidden). This replaces per-app overscan, which Android applies differently from
+     * app to app. Android Auto has its own fit and CarPlay keeps the full display.
+     *
+     * Android puts the window back to the full display whenever another screen of the app opens or the
+     * app returns to the front, while `am stack list` keeps showing the fitted size (car, 2026-12-21).
+     * So a new screen in front is fitted again, by one pixel less and back because an unchanged size
+     * is ignored; and once more a moment later, for a screen still loading. Costs no command
+     * otherwise. [force] refits the front app regardless. Blocking: call it off the main thread.
+     */
+    fun fitDisplay0AppsToBar(reason: String, force: Boolean = false) {
+        try {
+            synchronized(barFitLock) {
+                val (width, height) = getDisplayResolution(0)
+                val stackList = getStackList()
+                val ownBounds = packagesWithOwnMainBounds()
+                val bottomFor = { pkg: String ->
+                    val skip = pkg == "com.android.systemui" || isProjectionPackage(pkg) || pkg in ownBounds
+                    if (skip) null else display0BottomFor(pkg)
+                }
+                val wrong = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
+                    .stacksToFit(stackList, width, height, ::keepsFullDisplay0, bottomFor)
+                barFitTries.keys.retainAll(wrong.keys)
+                val stacks = wrong.filter { (id, bottom) ->
+                    val (lastBottom, tries) = barFitTries[id] ?: (bottom to 0)
+                    val next = if (lastBottom == bottom) tries + 1 else 1
+                    barFitTries[id] = bottom to next
+                    next <= BAR_FIT_MAX_TRIES
+                }
+                val front = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
+                    .frontScreen(stackList, width)
+                val bottom = front?.let { bottomFor(it.packageName) } ?: height
+                val frontKey = front?.let { "${it.stackId}|${it.activity}|$bottom" }
+                val frontChanged = frontKey != barFitFront
+                barFitFront = frontKey
+                // Without the bar the size Android falls back to is already the right one.
+                val untouched = front != null && front.bottom == height && keepsFullDisplay0(front.packageName)
+                val refit = front?.stackId?.takeIf { bottom < height && !untouched && (force || frontChanged) }
+                if (stacks.isEmpty() && refit == null) return
+                Log.w(TAG, "[BAR_FIT] reason=$reason stacks=$stacks front=$frontKey refit=$refit")
+                val refitCommand = refit?.let {
+                    "am stack resize $it 0 0 $width ${bottom - 1}; am stack resize $it 0 0 $width $bottom"
+                }
+                sh((stacks.filterKeys { it != refit }.map { (id, end) -> "am stack resize $id 0 0 $width $end" } +
+                    listOfNotNull(refitCommand)).joinToString("; "))
+                if (refitCommand != null && frontChanged) {
+                    scope.launch(Dispatchers.IO) {
+                        delay(BAR_FIT_SECOND_PASS_MS)
+                        synchronized(barFitLock) { if (barFitFront == frontKey) sh(refitCommand) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "[BAR_FIT] failed reason=$reason", e)
+        }
     }
 
     /**
@@ -8274,6 +8410,8 @@ object DisplayAppLauncher {
 
             // First try to find if it's already on another display and move it
             val taskInfo = findTaskForPackage(packageName)
+            // An app window created while overscan is on keeps that inset (car, 2026-12-21).
+            BottomBarService.clearOverscanForLaunch(packageName, reason = "LAUNCH_MAIN")
             if (taskInfo != null && taskInfo.displayId != 0) {
                 // Save current bounds before moving away
                 saveCurrentBounds(packageName, taskInfo)
@@ -8371,6 +8509,8 @@ object DisplayAppLauncher {
                     Log.e(TAG, "Could not launch $packageName: no launcher intent and no known activityName")
                 }
             }
+            invalidateStackListCache() // startActivity() does not go through sh()
+            fitDisplay0AppsToBar("launch_$packageName")
             preserveCarPlayClusterContract("LAUNCH_MAIN_AFTER_START_$packageName")
             preserveAndroidAutoClusterContract("LAUNCH_MAIN_AFTER_START_$packageName")
         } catch (e: Exception) {
@@ -8756,7 +8896,24 @@ object DisplayAppLauncher {
 
     private data class BarSettings(val overscan: Int, val yOffset: Int)
 
+    /**
+     * What a Display 0 app gives up at the bottom, in px: the whole bar, so it ends at the bar's top
+     * edge. The projections keep their own stored value: those refer to the standard 60 dp bar; while a
+     * taller bar is up, apps with an overscan give up the extra height too.
+     */
     private fun getOverscanForPackage(packageName: String): Int {
+        if (!isProjectionPackage(packageName)) {
+            if (keepsFullDisplay0(packageName)) return 0
+            return getDisplayResolution(0).second - display0BottomFor(packageName)
+        }
+        val stored = getStoredOverscanForPackage(packageName)
+        if (stored <= 0 || !BottomBarState.isVisible) return stored
+        val extraDp = BottomBarState.barHeightDp -
+            br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.STANDARD_HEIGHT_DP
+        return stored + (extraDp * App.getContext().resources.displayMetrics.density).toInt()
+    }
+
+    private fun getStoredOverscanForPackage(packageName: String): Int {
         val prefs = getPrefs()
         val density = App.getContext().resources.displayMetrics.density
 
@@ -8875,6 +9032,21 @@ object DisplayAppLauncher {
         ) {
             return null
         }
+        if (isOnMainThread()) {
+            // See [snapshotForNonBlockingRead]: serve the last dump, refresh it off the main thread.
+            val lastKnown = lastKnownActivitiesTopDump
+            if (lastKnown != null) {
+                refreshInBackground(activitiesDumpRefreshPending, "activities dump") {
+                    val fresh = readActivitiesTopDump()
+                    if (fresh.isNotBlank() && fresh != lastKnown) notifyTaskSnapshotChanged()
+                }
+                return topPackageFromActivitiesDumpForTest(lastKnown, displayId)
+            }
+        }
+        return topPackageFromActivitiesDumpForTest(readActivitiesTopDump(), displayId)
+    }
+
+    private fun readActivitiesTopDump(): String {
         val dump = ShizukuUtils.runCommandAndGetOutput(
             arrayOf("sh", "-c", "dumpsys activity activities | grep -E 'Display #|mResumedActivity|mCurrentFocus|mFocusedActivity'")
         )
@@ -8882,8 +9054,9 @@ object DisplayAppLauncher {
         if (dump.isNotBlank()) {
             cachedActivitiesTopDump = dump
             cachedActivitiesTopDumpAtMs = SystemClock.elapsedRealtime()
+            lastKnownActivitiesTopDump = dump
         }
-        return topPackageFromActivitiesDumpForTest(dump, displayId)
+        return dump
     }
 
     /**
@@ -9009,6 +9182,7 @@ object DisplayAppLauncher {
 
     @Volatile private var cachedStackList: String? = null
     @Volatile private var cachedStackListAtMs = 0L
+    @Volatile private var cachedStackListObservedAtMs = 0L
     private val stackListCacheLock = Any()
 
     /** See [topPackageFromActivitiesDumpFallback]. */
@@ -9021,6 +9195,7 @@ object DisplayAppLauncher {
         synchronized(stackListCacheLock) {
             cachedStackList = null
             cachedStackListAtMs = 0L
+            cachedStackListObservedAtMs = 0L
             cachedActivitiesTopDump = null
             cachedActivitiesTopDumpAtMs = 0L
         }
@@ -9028,12 +9203,17 @@ object DisplayAppLauncher {
 
     private fun getStackList(): String {
         val cached = cachedStackList
-        if (cached != null &&
+        val cachedFresh = cached != null &&
             SystemClock.elapsedRealtime() - cachedStackListAtMs < STACK_LIST_CACHE_TTL_MS
-        ) {
-            return cached
+        val onMain = isOnMainThread()
+        snapshotForNonBlockingRead(onMain, cached, cachedFresh, lastKnownStackList)?.let { served ->
+            if (onMain && !cachedFresh) requestStackListRefresh(served)
+            return served
         }
+        return readStackListBlocking()
+    }
 
+    private fun readStackListBlocking(): String {
         synchronized(stackListCacheLock) {
             // Re-check inside the lock: a concurrent caller may have just refreshed it,
             // which is the common case when a burst of readers arrives together.
@@ -9044,10 +9224,129 @@ object DisplayAppLauncher {
                 return fresh
             }
 
+            val observedAt = SystemClock.elapsedRealtime()
             val out = ShizukuUtils.runCommandAndGetOutput(arrayOf("sh", "-c", "am stack list 2>&1"))
             cachedStackList = out
+            cachedStackListObservedAtMs = observedAt
             cachedStackListAtMs = SystemClock.elapsedRealtime()
+            if (out.isNotBlank()) lastKnownStackList = out
             return out
+        }
+    }
+
+    /**
+     * Main-thread task reads never wait on a shell (2026-12-04, stall monitor: 80 of 215 main-thread
+     * stalls >= 200 ms on the car were `am stack list` / `dumpsys` reads reached from the bottom bar,
+     * the cluster projector and the accessibility window callback; steering BACK was handled
+     * 0.4-2.5 s late behind them). On the main thread a read is served from the last snapshot and
+     * a background refresh is queued; when that refresh changes the task list, listeners are told
+     * on the main thread so state built from the old snapshot is recomputed (contract rule 23).
+     * Only a process that has never read the task list still blocks once. Background readers and
+     * every mutation path are unchanged.
+     */
+    internal fun snapshotForNonBlockingRead(
+        onMain: Boolean,
+        cached: String?,
+        cachedFresh: Boolean,
+        lastKnown: String?
+    ): String? = when {
+        cachedFresh -> cached
+        onMain -> lastKnown?.takeIf { it.isNotBlank() } ?: cached?.takeIf { it.isNotBlank() }
+        else -> null
+    }
+
+    private fun isOnMainThread(): Boolean =
+        android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+
+    /** Last non-blank `am stack list`; survives [invalidateStackListCache], main thread only reads it. */
+    @Volatile private var lastKnownStackList: String? = null
+    @Volatile private var lastKnownActivitiesTopDump: String? = null
+    private val stackListRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val activitiesDumpRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val audioEvidenceRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val taskSnapshotListeners = java.util.concurrent.CopyOnWriteArraySet<Runnable>()
+    private val snapshotRefreshExecutor by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "task-snapshot-refresh").apply { isDaemon = true }
+        }
+    }
+
+    /** [listener] runs on the main thread after a background refresh changed the task list. */
+    fun addTaskSnapshotListener(listener: Runnable) {
+        taskSnapshotListeners.add(listener)
+    }
+
+    fun removeTaskSnapshotListener(listener: Runnable) {
+        taskSnapshotListeners.remove(listener)
+    }
+
+    private fun notifyTaskSnapshotChanged() {
+        if (taskSnapshotListeners.isEmpty()) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            for (listener in taskSnapshotListeners) {
+                try {
+                    listener.run()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Task snapshot listener failed", e)
+                }
+            }
+        }
+    }
+
+    private fun refreshInBackground(pending: java.util.concurrent.atomic.AtomicBoolean, what: String, block: () -> Unit) {
+        if (!pending.compareAndSet(false, true)) return
+        try {
+            snapshotRefreshExecutor.execute {
+                try {
+                    block()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Background $what refresh failed", e)
+                } finally {
+                    pending.set(false)
+                }
+            }
+        } catch (e: Exception) {
+            pending.set(false)
+            Log.w(TAG, "Could not queue $what refresh", e)
+        }
+    }
+
+    /**
+     * Fill the task-list, activities-dump and AA-audio snapshots off the main thread as soon as
+     * Shizuku is ready, so the first main-thread read after start finds one instead of blocking
+     * on the shell (the one case [snapshotForNonBlockingRead] still blocks; ~2.2 s on the car,
+     * 2026-12-05 09:27:14). Safe to call more than once.
+     */
+    fun warmTaskSnapshots(reason: String) {
+        refreshInBackground(stackListRefreshPending, "stack list warm-up") {
+            readStackListBlocking()
+        }
+        refreshInBackground(activitiesDumpRefreshPending, "activities dump warm-up") {
+            readActivitiesTopDump()
+        }
+        refreshInBackground(audioEvidenceRefreshPending, "AA audio evidence warm-up") {
+            readAndroidAutoAudioPlaybackEvidence(reason)
+        }
+    }
+
+    private fun requestStackListRefresh(served: String) {
+        refreshInBackground(stackListRefreshPending, "stack list") {
+            val fresh = readStackListBlocking()
+            if (fresh.isNotBlank() && fresh != served) notifyTaskSnapshotChanged()
+        }
+    }
+
+    /** Single cached AM sample with its original monotonic age; caller must run off the UI thread. */
+    internal fun readCarPlayCleanMapTasks(): br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapTaskObservation {
+        check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
+        synchronized(stackListCacheLock) {
+            val raw = getStackList()
+            val sourceAt = cachedStackListObservedAtMs
+            if (sourceAt <= 0 || cachedStackList !== raw) {
+                return br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapTaskObservation.unknown()
+            }
+            return br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapTaskObservation.parse(
+                raw, sourceAt)
         }
     }
 

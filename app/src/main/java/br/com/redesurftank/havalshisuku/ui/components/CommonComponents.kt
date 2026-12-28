@@ -37,6 +37,8 @@ data class SettingItem(
     val hideSwitch: Boolean = false,
     val customContent: (@Composable () -> Unit)? = null,
     val alwaysShowCustomContent: Boolean = false,
+    /** Drawn between the title and the switch (e.g. a "Configurar" button). Redesigned rows only. */
+    val headerAction: (@Composable () -> Unit)? = null,
     /** Grupo/categoria do redesign (Rodada 15). null = cai no bucket "Outros" (nada some da tela). */
     val group: String? = null
 )

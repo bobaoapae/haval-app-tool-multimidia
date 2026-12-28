@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.BuildConfig
+import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -42,6 +43,8 @@ object ClusterPersistentEventLogger {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fileLock = Any()
+    private val leaseLock = Any()
+    private val activeCaptureLeases = mutableSetOf<String>()
     private val lineTimestampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
     private val fileDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
 
@@ -65,7 +68,10 @@ object ClusterPersistentEventLogger {
                 runCatching { App.getDeviceProtectedContext() }
                         .getOrNull()
                         ?: return
-        if (!isPersistentCaptureEnabled(context)) return
+        val radarEvent = event.startsWith("radar_")
+        if (radarEvent) {
+            if (!isRadarCaptureEnabled(context)) return
+        } else if (!isCaptureActive(context)) return
 
         val nowMs = System.currentTimeMillis()
         val elapsedMs = SystemClock.elapsedRealtime()
@@ -73,6 +79,7 @@ object ClusterPersistentEventLogger {
         val safeDetails = formatDetails(details)
 
         scope.launch {
+            if (radarEvent && !isRadarCaptureEnabled(context)) return@launch
             runCatching {
                         val dir = resolveLogDir(context)
                         synchronized(fileLock) {
@@ -110,9 +117,45 @@ object ClusterPersistentEventLogger {
                 .getOrDefault(false)
     }
 
+    /**
+     * Keeps diagnostic events enabled for one explicit, process-local operation without
+     * changing the owner's persisted preference. Closing one lease cannot disable another
+     * feature or overwrite a preference changed while the operation was active.
+     */
+    @JvmStatic
+    fun acquireCaptureLease(owner: String): AutoCloseable {
+        require(owner.isNotBlank() && owner.length <= 80) { "Bounded lease owner required" }
+        synchronized(leaseLock) {
+            check(activeCaptureLeases.add(owner)) { "Capture lease already active" }
+        }
+        var closed = false
+        return AutoCloseable {
+            synchronized(leaseLock) {
+                if (!closed) {
+                    closed = true
+                    activeCaptureLeases.remove(owner)
+                }
+            }
+        }
+    }
+
+    private fun isCaptureActive(context: Context): Boolean =
+        isPersistentCaptureEnabled(context) || synchronized(leaseLock) { activeCaptureLeases.isNotEmpty() }
+
+    internal fun activeCaptureLeaseCount(): Int = synchronized(leaseLock) { activeCaptureLeases.size }
+
     @JvmStatic
     fun isDiagnosticLoggingAvailable(): Boolean {
         return BuildConfig.DEBUG || BuildConfig.IMPULSE_REPORT_DIAGNOSTICS_ENABLED
+    }
+
+    /** The radar opt-in also needs persistent capture; temporary leases do not enable it. */
+    internal fun isRadarCaptureEnabled(context: Context): Boolean {
+        if (!isPersistentCaptureEnabled(context)) return false
+        return runCatching {
+            deviceProtectedContext(context).getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                .getBoolean(SharedPreferencesKeys.RADAR_DIAGNOSTIC_LOGGING_ENABLED.key, false)
+        }.getOrDefault(false)
     }
 
     @JvmStatic
