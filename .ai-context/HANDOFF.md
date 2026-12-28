@@ -1,3 +1,8 @@
+# 2026-12-28 — temas novos voltam à versão 1.0.0 para publicação
+
+- VectorGT (era 1.0.161), G20 (era 1.0.1) e RR ficam em 1.0.0, a pedido do dono, antes de entrar na PR para o `preview`. As notas abaixo usam a numeração antiga.
+- Quem instalou uma versão de teste não recebe atualização (1.0.0 é menor): precisa excluir o tema e baixar de novo.
+
 # 2026-12-23 — VectorGT 1.0.161: potência mais viva, espaço para o aviso, Trip maior
 
 - Causa da potência a 1 Hz: o carro envia `cur_charge_current` uma vez por segundo (medido: 1,05 s, carro parado) e o tema calculava tudo por V x I. O Impulse não segura nada. Agora %, ponteiro e facetas seguem `energy_output_percentage` (escala do próprio carro, já usada no HUD); o kW parte de cada valor medido e acompanha essa % até o próximo, em passos de 100 ms, sem nada rodando em repouso. Médias, extremos e histórico usam só valores medidos.

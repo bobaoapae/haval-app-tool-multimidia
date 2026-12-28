@@ -1,3 +1,7 @@
+## 2026-12-28 - VectorGT, G20 e RR em 1.0.0
+
+- Numeração reiniciada para a primeira publicação (pedido do dono). Só versões mudaram; VectorGT recompilado.
+
 ## VectorGT 1.0.160 - facetas da potência somem e voltam em lugares sorteados
 
 - Quatro das oito folhas de facetas somem uma por vez e voltam com facetas em outros lugares, sorteados entre os vazios. A folha só é redesenhada enquanto está invisível (animationiteration de facet-drift). As outras quatro ficam no lugar e levam a luz para fora.

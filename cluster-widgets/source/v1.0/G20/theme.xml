@@ -1,7 +1,7 @@
 <theme>
     <name>G20</name>
     <description>Dois mostradores angulares com o mapa no centro, menu próprio dentro do mostrador direito e cor à escolha.</description>
-    <version>1.0.1</version>
+    <version>1.0.0</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
