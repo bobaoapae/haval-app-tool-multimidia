@@ -1,3 +1,9 @@
+## 2026-12-28 — v11 dentro da v10; temas novos em 1.0.0; botão OEM do ar-condicionado
+
+- A v10 volta a ser a única branch de trabalho: recebe tudo o que estava na v11.
+- VectorGT, G20 e R&R recomeçam em 1.0.0 (pedido do dono). Um carro com número maior precisa da cópia direta: a atualização pelo app compara versões.
+- Ar-condicionado: o botão OEM do popup abre a janela de 60 s para o app nativo (`MSG_OPEN_OEM_CLIMATE`); precisa também do viewer com `ClimateHandoff.handBackToOem()`. A confirmar no carro.
+
 ## 2026-12-28 — Recirculação certa no R&R e no G20 (1.0.1); VectorGT 1.0.5
 
 - `car.hvac.cycle_mode`: 0 recircula, 1 toma ar externo. O R&R mostrava e enviava o contrário no card 3; corrigido (▲ liga, ▼ desliga). O pacote do G20 foi refeito com a correção do menu compartilhado.
