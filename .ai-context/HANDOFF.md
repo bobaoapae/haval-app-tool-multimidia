@@ -1,3 +1,16 @@
+# 2026-12-28 — VectorGT 1.0.1: ajustes do teste no carro
+
+- Potência com o fundo oculto: rpm, %, kW e facetas sobem para cima dos ícones do carro; o gráfico também sobe. Com rota ativa, ficam abaixo do cartão de navegação, como antes.
+- Combustível e bateria voltam ao azul e verde de sempre em Sport e Eco, e o brilho da barra fica mais forte e suave em todos os modos.
+- Recirculação: o ícone estava invertido. No carro, `car.hvac.cycle_mode` 0 é recirculando e 1 é ar externo (como em BottomBarUI.kt e no Minimalist). A correção está em `G20/src/g20-menu.js`; o pacote do G20 não foi refeito, e RR e Default ainda leem o valor direto (a confirmar com o dono).
+- A numeração segue a 1.0.0 da publicação: esta versão reúne o que foi testado como 1.0.162 a 1.0.165.
+- Validação: build, 46 cenários e navegador. No carro (parado): 1.0.165 e o APK novo rodaram sem falhas; a janela de Telas com "Ocultar barras internas" abre certa.
+
+# 2026-12-28 — temas novos voltam à versão 1.0.0 para publicação
+
+- VectorGT (era 1.0.161), G20 (era 1.0.1) e RR ficam em 1.0.0, a pedido do dono, antes de entrar na PR para o `preview`. As notas abaixo usam a numeração antiga.
+- Quem instalou uma versão de teste não recebe atualização (1.0.0 é menor): precisa excluir o tema e baixar de novo.
+
 # 2026-12-26 — VectorGT 1.0.165: papel de parede Dark Diamonds e pé vermelho/verde
 
 - Sport e Eco: tom bem leve de vermelho ou verde no pé do fundo quase preto, nos quatro papéis de parede.
