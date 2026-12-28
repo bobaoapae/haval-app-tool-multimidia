@@ -1616,6 +1616,22 @@ internal fun resolveProjectionShortcutAction(active: ProjectionType): Projection
 		ProjectionType.NONE -> ProjectionShortcutAction.OPEN_CONNECTIVITY
 	}
 
+/** Opens what the phone tile would open now. Used by a theme's OPEN_PROJECTION action. */
+internal fun openLinkedProjection(context: Context) {
+	val active = resolveDockProjectionType(
+		mainProjection = projectionTypeForPackage(BottomBarState.currentPackage),
+		clusterProjection = projectionTypeForPackage(BottomBarState.activeClusterProjectionPackage),
+		androidAutoLinked = BottomBarState.androidAutoLinked,
+		carPlayLinked = BottomBarState.carPlayLinked || BottomBarState.carPlaySessionActive
+	)
+	val launcher = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+	when (resolveProjectionShortcutAction(active)) {
+		ProjectionShortcutAction.OPEN_CARPLAY -> launcher.launchAnyAppDetached(context, BOTTOM_BAR_CARPLAY_PACKAGE)
+		ProjectionShortcutAction.OPEN_ANDROID_AUTO -> launcher.launchAnyAppDetached(context, BOTTOM_BAR_ANDROID_AUTO_PACKAGE)
+		ProjectionShortcutAction.OPEN_CONNECTIVITY -> launchPhoneConnectSettings(context)
+	}
+}
+
 internal fun buildPhoneConnectIntent(): Intent =
 	Intent().apply {
 		component = ComponentName(PHONE_CONNECT_PACKAGE, PHONE_CONNECT_ACTIVITY)
@@ -2102,7 +2118,15 @@ fun CenteredAppLauncherSection(
 			Box(
 				modifier = Modifier
 					.zIndex(if (isBeingDragged) 10f else 1f)
-					.dockSwipeUpToClose(enabled = canCloseApp) {
+					.dockSwipeUpToClose(
+						enabled = canCloseApp,
+						onShortSwipe = {
+							RecentAppsManager.recordAppLaunch(pkg)
+							scope.launch {
+								br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.launchAnyApp(context, pkg)
+							}
+						}
+					) {
 						scope.launch {
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, pkg)
 						}
@@ -2275,7 +2299,15 @@ fun CenteredAppLauncherSection(
 			Box(
 				modifier = Modifier
 					.dockAppear()
-					.dockSwipeUpToClose(enabled = !isDockEditMode) {
+					.dockSwipeUpToClose(
+						enabled = !isDockEditMode,
+						onShortSwipe = {
+							RecentAppsManager.recordAppLaunch(activePkg)
+							scope.launch {
+								br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.launchAnyApp(context, activePkg)
+							}
+						}
+					) {
 						scope.launch {
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, activePkg)
 						}

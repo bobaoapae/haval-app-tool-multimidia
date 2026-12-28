@@ -163,6 +163,14 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "RESET_DRIVE_INFO" -> {
                 ServiceManager.getInstance().resetDriveInfo()
             }
+            // The same choice as the bottom bar's phone tile: CarPlay, Android Auto, or the phone connection screen.
+            "OPEN_PROJECTION" -> {
+                context.runOnUiThread {
+                    if (!context.isWarningActive) {
+                        br.com.redesurftank.havalshisuku.ui.components.openLinkedProjection(App.getContext())
+                    }
+                }
+            }
             "MEDIA_CONTROL" -> {
                 val theme = context.preferences.getString(
                     br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key,
@@ -672,6 +680,8 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "car.basic.accumulated_drivetime",
             "car.basic.avg_fuel_consumption",
             "car.basic.vehicle_speed_since_reset",
+            "car.ev_info.avg_energy_consume_info_since_startup",
+            "car.ev_info.avg_energy_consume_info_since_reset",
             "car.basic.tire_pressure_front_left",
             "car.basic.tire_pressure_front_right",
             "car.basic.tire_pressure_rear_left",

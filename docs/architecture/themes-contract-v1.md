@@ -137,6 +137,15 @@ Backward compatible: only additions, no method or bridge version change. On an o
 subscription is refused (`hasKey` is false), so a theme simply gets no values. Minimalist used them
 for its camera's "Mostrar > Em curvas" until 1.0.16 removed that option; the keys stay available.
 
+### Additive trip energy keys and `OPEN_PROJECTION` (v1.0)
+
+- `car.ev_info.avg_energy_consume_info_since_startup` (Trip A) and `car.ev_info.avg_energy_consume_info_since_reset`
+  (Trip B): average electric consumption, read only, taken as kWh/100 km. Negative means no reading. Unit, and the
+  Trip B value itself: **A confirmar na central real**.
+- `triggerSystemAction("OPEN_PROJECTION")` opens on the main screen what the bottom bar's phone tile would: CarPlay or
+  Android Auto when linked, otherwise the phone connection screen. Ignored while the car shows a warning. Older hosts
+  ignore the action and do not list the keys, so a theme must work without them.
+
 ### VectorGT media and route summary
 
 VectorGT 1.0.41 reads the existing app.navigation.directions payload even when

@@ -55,6 +55,10 @@ window.VectorContent = (function () {
     }
     function key(k) {
         if (!editing) {
+            if (k === "ENTER_LONG") {   // CarPlay or Android Auto on the main screen, whichever is linked
+                try { window.Android.triggerSystemAction("OPEN_PROJECTION"); } catch (e) { /* An older host has no such action. */ }
+                return true;
+            }
             if (k !== "ENTER") return false;
             editing = true;
             cursor = 0;
@@ -111,7 +115,7 @@ window.VectorContent = (function () {
         route({});
     }
     var api = { session: session, focus: focus, key: key, cleanup: cleanup, allowed: allowed, summary: summary,
-        hint: function () { return editing ? "OK: selecionar" : "OK: configurar"; },
+        hint: function () { return editing ? "OK: selecionar" : "OK: opções · segure: CarPlay/AA"; },
         track: track, clock: clock, mount: mount, keys: keys, route: route, update: update };
     return api;
 })();

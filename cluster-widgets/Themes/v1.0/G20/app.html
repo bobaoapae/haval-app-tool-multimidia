@@ -1990,7 +1990,9 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
                     return '<span>' + stat[1] + '<i data-g20="journey-' + stat[0] + '">--</i><small>kW</small></span>';
                 }).join("") + '</div>' : "",
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
-            '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',
+            '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div>',
+            signedGraph ? '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Elétrico</dt><dd><span data-g20="trip-energy">--</span><small>kWh/100</small></dd></div>' : "",
+            '</dl></section>',
             '<section data-page="tires"><div class="g20-tires">',
             ["FL", "FR", "RL", "RR"].map(function (id) { return '<div class="g20-tire g20-tire-' + id + '"><strong data-g20="tire-' + id + '">--</strong></div>'; }).join(""),
             curve ? '<i class="g20-car-top"></i><svg class="g20-leads" width="268" height="272" viewBox="0 0 268 272" aria-hidden="true"><path d="M0 88H58L75 74M268 88H210L193 74M0 246H58L75 232M268 246H210L193 232"/></svg>' : '<svg class="g20-car" viewBox="0 0 80 150" aria-hidden="true"><path d="M22 8Q40 0 58 8Q68 14 69 32L70 112Q70 136 60 142Q40 149 20 142Q10 136 10 112L11 32Q12 14 22 8Z"/><path d="M19 46Q40 37 61 46L56 62Q40 57 24 62ZM24 112Q40 117 56 112L60 126Q40 133 20 126Z"/></svg>', '</div><p class="g20-unit">psi</p></section>',
@@ -2259,6 +2261,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             text("trip-speed", speed === null ? "--" : number(speed) + " km/h");
             // The car sends L/100 km; zero has no km/L equivalent.
             text("trip-consumption", consumption === null || consumption === 0 ? "--" : number(100 / consumption, 1) + " km/L");
+            var energy = state[prefix + "Energy"];
+            if (signedGraph) text("trip-energy", energy === null ? "--" : number(energy, 1));
         }
 
         function renderAc() {
@@ -2846,6 +2850,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         "car.basic.accumulated_drivetime": "tripBTime",
         "car.basic.avg_fuel_consumption": "tripBConsumption",
         "car.basic.vehicle_speed_since_reset": "tripBSpeed",
+        "car.ev_info.avg_energy_consume_info_since_startup": "tripAEnergy",
+        "car.ev_info.avg_energy_consume_info_since_reset": "tripBEnergy",
         "car.basic.tire_pressure_front_left": "tireFL",
         "car.basic.tire_pressure_front_right": "tireFR",
         "car.basic.tire_pressure_rear_left": "tireRL",

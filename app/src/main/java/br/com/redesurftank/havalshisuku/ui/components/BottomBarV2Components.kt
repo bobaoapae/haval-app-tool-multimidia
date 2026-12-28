@@ -546,10 +546,28 @@ internal fun DockAppIndicator(
         }
 }
 
+internal enum class DockReleaseAction { CLOSE, OPEN, NONE }
+
+/** What letting go of a tile dragged upwards does. Offsets are negative upwards; [peak] is the furthest one reached. */
+internal fun resolveDockRelease(
+        released: Boolean,
+        dy: Float,
+        peak: Float,
+        velocityY: Float,
+        closeDistance: Float,
+        flickMinDistance: Float,
+        flickVelocity: Float
+): DockReleaseAction = when {
+        dy <= -closeDistance || (dy <= -flickMinDistance && velocityY <= -flickVelocity) -> DockReleaseAction.CLOSE
+        released && peak > -closeDistance -> DockReleaseAction.OPEN
+        else -> DockReleaseAction.NONE
+}
+
 /**
  * Swipe up on a tile to close its app: no press-and-hold needed, a quick flick or a long drag both
  * count. The tile follows the finger, and on release it slides up and fades, [onClose] runs, and the
- * tile fades back in; a short swipe springs back.
+ * tile fades back in. A swipe too short to close springs back and runs [onShortSwipe]: it was a tap
+ * with a moving finger. One pulled past the close distance and brought back does nothing.
  *
  * The gesture is read on the Initial pass and the vertical moves are consumed once it is clearly an
  * upward swipe, so neither the tile's own click handler nor the bar's swipe-up action (dashboard /
@@ -557,7 +575,11 @@ internal fun DockAppIndicator(
  * inside it, the moving layer would feed back into the drag deltas.
  */
 @Composable
-internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit): Modifier {
+internal fun Modifier.dockSwipeUpToClose(
+        enabled: Boolean,
+        onShortSwipe: () -> Unit,
+        onClose: () -> Unit
+): Modifier {
         val offset = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
         val density = LocalDensity.current
@@ -566,6 +588,7 @@ internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit):
         val flickVelocityPx = with(density) { 600.dp.toPx() }
         val travelPx = with(density) { 44.dp.toPx() }
         val currentOnClose by rememberUpdatedState(onClose)
+        val currentOnShortSwipe by rememberUpdatedState(onShortSwipe)
 
         val gesture = if (!enabled) this else this.pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
@@ -575,12 +598,18 @@ internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit):
                         tracker.addPosition(down.uptimeMillis, down.position)
                         var dragging = false
                         var dy = 0f
+                        var peak = 0f
+                        var released = false
                         while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
+                                if (!change.pressed) {
+                                        released = true
+                                        break
+                                }
                                 val dx = change.position.x - down.position.x
                                 dy = change.position.y - down.position.y
+                                peak = minOf(peak, dy)
                                 tracker.addPosition(change.uptimeMillis, change.position)
                                 if (!dragging && dy < -slop && abs(dy) > abs(dx)) dragging = true
                                 if (dragging) {
@@ -591,9 +620,12 @@ internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit):
                         }
                         if (!dragging) return@awaitEachGesture
                         val velocityY = tracker.calculateVelocity().y
-                        val close = dy <= -closeDistancePx ||
-                                (dy <= -flickMinDistancePx && velocityY <= -flickVelocityPx)
-                        android.util.Log.w("DockSwipe", "release dy=$dy velocityY=$velocityY close=$close")
+                        val action = resolveDockRelease(
+                                released, dy, peak, velocityY, closeDistancePx, flickMinDistancePx, flickVelocityPx
+                        )
+                        val close = action == DockReleaseAction.CLOSE
+                        android.util.Log.w("DockSwipe", "release dy=$dy velocityY=$velocityY action=$action")
+                        if (action == DockReleaseAction.OPEN) currentOnShortSwipe()
                         scope.launch {
                                 if (close) {
                                         offset.animateTo(-travelPx, tween(140, easing = FastOutSlowInEasing))

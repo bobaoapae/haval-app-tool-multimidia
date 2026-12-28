@@ -471,6 +471,12 @@
 #g20-menu [data-page="trip"] dt{flex:none;font-size:26px}
 #g20-menu [data-page="trip"] dd{font-size:32px;text-align:right;white-space:nowrap}
 .g20-metric-trip span{font-size:28px}
+/* Four lines since the electric average came in (owner, 2026-12-28). */
+#g20-menu [data-page="trip"] dl div{height:47px}
+#g20.lateral:not(.is-projecting) #g20-menu .g20-metric-trip{height:78px}
+#g20.lateral:not(.is-projecting) #g20-menu [data-page="trip"] dl div{height:42px}
+#g20-menu [data-page="trip"] dd{font-size:29px}
+#g20-menu [data-page="trip"] dd small{margin-left:6px;font-size:19px}
 #g20-menu dt,#g20-menu dd,[data-page="vehicle"] .g20-row b,[data-page="vehicle"] .g20-row span{
     flex:1;text-align:center
 }

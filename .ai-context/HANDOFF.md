@@ -1,3 +1,10 @@
+# 2026-12-28 — Segurar OK abre CarPlay/AA, consumo elétrico nas trips, toque arrastado na barra
+
+- VectorGT, Navegação: segurar OK abre na central o CarPlay ou o Android Auto conectado (`OPEN_PROJECTION`, mesma escolha do ícone da barra; sem celular, abre a tela de conexão).
+- VectorGT, Trip A e B: linha "Elétrico" (kWh/100), das chaves `avg_energy_consume_info_since_startup` e `..._since_reset`. A confirmar rodando: unidade e valor da Trip B.
+- Barra inferior v2: arrastar pouco um ícone para cima, sem chegar a fechar, abre o app. Puxar além do limite e voltar não faz nada.
+- Testes novos: `DockReleaseTest`.
+
 # 2026-12-28 — v11 dentro da v10; temas novos em 1.0.0; botão OEM do ar-condicionado
 
 - A v10 volta a ser a única branch de trabalho: recebe tudo o que estava na v11.

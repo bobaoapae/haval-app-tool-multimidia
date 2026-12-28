@@ -110,6 +110,7 @@
         "car.basic.cur_journey_odometer": 56.7, "car.basic.cur_journey_drivetime": 92, "car.basic.cur_journey_avg_fuel_consume": 5.9,
         "car.basic.avg_vehicle_speed_since_startup": 42, "car.basic.accumulated_odometer": 2584.6, "car.basic.accumulated_drivetime": 2850,
         "car.basic.avg_fuel_consumption": 7, "car.basic.vehicle_speed_since_reset": 51,
+        "car.ev_info.avg_energy_consume_info_since_startup": 15.2, "car.ev_info.avg_energy_consume_info_since_reset": 17.8,
         "car.basic.tire_pressure_front_left": 250, "car.basic.tire_pressure_front_right": 248,
         "car.basic.tire_pressure_rear_left": 240, "car.basic.tire_pressure_rear_right": 249,
         "car.drive_setting.drive_mode": 1, "car.ev_setting.power_model_config": 0, "car.ev_setting.power_reserve_config": 1,

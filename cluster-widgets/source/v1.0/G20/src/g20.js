@@ -33,6 +33,8 @@
         "car.basic.accumulated_drivetime": "tripBTime",
         "car.basic.avg_fuel_consumption": "tripBConsumption",
         "car.basic.vehicle_speed_since_reset": "tripBSpeed",
+        "car.ev_info.avg_energy_consume_info_since_startup": "tripAEnergy",
+        "car.ev_info.avg_energy_consume_info_since_reset": "tripBEnergy",
         "car.basic.tire_pressure_front_left": "tireFL",
         "car.basic.tire_pressure_front_right": "tireFR",
         "car.basic.tire_pressure_rear_left": "tireRL",
