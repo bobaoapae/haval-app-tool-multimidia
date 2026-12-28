@@ -17,7 +17,7 @@
         { title: "Temperatura", field: "acTemp", focus: "temp" },
         { title: "Ventilação", field: "acFan", focus: "fan" },
         { title: "Automático", field: "acAuto", key: "car.hvac.auto_enable" },
-        { title: "Recirculação", field: "acRecycle", key: "car.hvac.cycle_mode" }
+        { title: "Recirculação", field: "acRecycle", key: "car.hvac.cycle_mode", on: 0 }   // the car: 0 recirculates, 1 takes outside air
     ];
     var ONE_PEDAL_KEY = "car.ev.setting.pedal_control_enable";
     var RESERVE_KEY = "car.ev_setting.power_reserve_config";
@@ -60,7 +60,7 @@
             if (item.field === "propulsion" && value === 0 && state.reserve === 2) return state.reserveSoc === null ? "HEV Prior." : "HEV " + Math.round(state.reserveSoc) + "%";
             if (item.field === "acTemp") return degrees(value);
             if (item.labels) return item.labels[value];
-            return item.field === "acFan" ? String(value) : value === 1 ? "Ligado" : "Desligado";
+            return item.field === "acFan" ? String(value) : value === (item.on === 0 ? 0 : 1) ? "Ligado" : "Desligado";
         }
 
         // What UP (1) or DOWN (-1) leads to in an open climate line; null at the end of the scale.
@@ -72,7 +72,7 @@
             else if (item.field === "acFan") {
                 value = state.acPower === 0 ? 0 : value;
                 next = Math.max(0, Math.min(7, value + step));
-            } else next = step > 0 ? 1 : 0;
+            } else next = (step > 0) === (item.on !== 0) ? 1 : 0;
             return next === value ? null : next;
         }
         function reachLabel(item, step) {
@@ -80,7 +80,7 @@
             if (next === null) return "";
             if (item.field === "acTemp") return degrees(next);
             if (item.field === "acFan") return next === 0 ? "Desligada" : String(next);
-            return next === 1 ? "Ligado" : "Desligado";
+            return next === (item.on === 0 ? 0 : 1) ? "Ligado" : "Desligado";
         }
 
         // Lines keep their own element, so they slide and scale into place. A line that comes from

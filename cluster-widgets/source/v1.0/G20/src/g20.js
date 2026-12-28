@@ -145,7 +145,8 @@
     // it arrives. VectorGT has its own dial and shows kW only.
     function powerPercent() {
         if (state.share !== null) return Math.max(-100, Math.min(100, state.share));
-        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : window.G20Gauges.percent(power());
+        return window.G20Geometry ? window.G20Geometry.powerPercent(power())
+            : window.G20Gauges.percent ? window.G20Gauges.percent(power()) : null;   // R&R has neither
     }
 
     // What the right needle shows: the share above, carried back onto the dial's kW ends.
@@ -160,7 +161,7 @@
     // the share until the next one. Both glide there in steps of 100 ms, and nothing runs once they have arrived.
     // Averages, extremes and the graph's history keep to what was measured.
     var GLIDE_MS = 100, STALE_MS = 1500;
-    var live = window.G20Geometry ? null : { kw: null, share: null, anchor: null, waitFrom: 0, timer: null };
+    var live = window.G20Geometry || !window.G20Gauges.percent ? null : { kw: null, share: null, anchor: null, waitFrom: 0, timer: null };
     function shareToKw(share) { return share * (share < 0 ? .5 : 1.4); }
     function livePower() { return live ? live.kw : power(); }
     function liveShare() { return live ? live.share : powerPercent(); }

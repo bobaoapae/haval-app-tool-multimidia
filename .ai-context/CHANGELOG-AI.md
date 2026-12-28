@@ -1,3 +1,11 @@
+## 2026-12-28 — Recirculação certa no R&R e no G20 (1.0.1); VectorGT 1.0.5
+
+- `car.hvac.cycle_mode`: 0 recircula, 1 toma ar externo. O R&R mostrava e enviava o contrário no card 3; corrigido (▲ liga, ▼ desliga). O pacote do G20 foi refeito com a correção do menu compartilhado.
+- O Default já estava certo (1 desenha o ar entrando no carro). O ApexGT ainda está invertido (`apex-menus.js`): não alterado, a confirmar.
+- `G20/src/g20.js` (compartilhado): a potência animada do VectorGT era ativada em qualquer tema sem `G20Geometry` e quebraria o R&R no próximo build; agora depende de `G20Gauges.percent`.
+- VectorGT: barras de velocidade e potência com 5% de transparência; letras das configurações em 23 px (eram 20, foram 26), 21 px ao lado do mapa.
+- Validação: builds, 46 cenários, verificações do R&R e do G20 e navegador.
+
 ## 2026-12-28 — VectorGT 1.0.4: barras dos mostradores sólidas, brilho mais suave
 
 - Os triângulos da barra vazia passaram para baixo do preenchimento (só um traço de 30% fica por cima) e o tom escuro do topo ficou mais claro; vale também para as barras do Lateral.

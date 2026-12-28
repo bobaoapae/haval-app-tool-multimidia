@@ -1018,8 +1018,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 [data-page="look"] .g20-row{background:none;gap:14px;padding:0 6px;transform:none}
 [data-page="look"] .g20-edge,[data-page="look"] b{display:none}
 /* Settings in larger type: a wider column, names to the left and values to the right (owner, 2026-12-28). */
-#g20-menu section:is([data-page="vehicle"],[data-page="look"]) .g20-row{font-size:26px;padding:0 12px}
-#g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:24px}
+#g20-menu section:is([data-page="vehicle"],[data-page="look"]) .g20-row{font-size:23px;padding:0 12px}
+#g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:22px}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row span{flex:none;text-align:left}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row b{text-align:right;white-space:nowrap}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-chip{margin:0 0 0 14px}
@@ -1526,7 +1526,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20.map-speed-center.has-lanes .g20-speed{top:248px}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row{
     clip-path:none;background:none;height:43px;margin:0;padding:0 9px;border-bottom:1px solid #c5def637;
-    font-size:22px
+    font-size:21px
 }
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row span{text-align:left}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row b{text-align:right}
@@ -3279,7 +3279,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
             + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
-            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)" fill-opacity=".95"/>'
             + '<path class="detail" opacity=".3" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'
@@ -6096,7 +6096,8 @@ window.VectorServices = (function () {
     // it arrives. VectorGT has its own dial and shows kW only.
     function powerPercent() {
         if (state.share !== null) return Math.max(-100, Math.min(100, state.share));
-        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : window.G20Gauges.percent(power());
+        return window.G20Geometry ? window.G20Geometry.powerPercent(power())
+            : window.G20Gauges.percent ? window.G20Gauges.percent(power()) : null;   // R&R has neither
     }
 
     // What the right needle shows: the share above, carried back onto the dial's kW ends.
@@ -6111,7 +6112,7 @@ window.VectorServices = (function () {
     // the share until the next one. Both glide there in steps of 100 ms, and nothing runs once they have arrived.
     // Averages, extremes and the graph's history keep to what was measured.
     var GLIDE_MS = 100, STALE_MS = 1500;
-    var live = window.G20Geometry ? null : { kw: null, share: null, anchor: null, waitFrom: 0, timer: null };
+    var live = window.G20Geometry || !window.G20Gauges.percent ? null : { kw: null, share: null, anchor: null, waitFrom: 0, timer: null };
     function shareToKw(share) { return share * (share < 0 ? .5 : 1.4); }
     function livePower() { return live ? live.kw : power(); }
     function liveShare() { return live ? live.share : powerPercent(); }

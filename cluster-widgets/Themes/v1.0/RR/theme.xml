@@ -1,7 +1,7 @@
 <theme>
     <name>R&amp;R</name>
     <description>Céu noturno, velocímetro redondo ou hexagonal e duas asas de luz. Limpo, com o carro e as faixas da central visíveis no meio.</description>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>

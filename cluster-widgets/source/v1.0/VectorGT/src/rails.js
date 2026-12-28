@@ -243,7 +243,7 @@
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
             + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
-            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)" fill-opacity=".95"/>'
             + '<path class="detail" opacity=".3" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
             // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
             + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'

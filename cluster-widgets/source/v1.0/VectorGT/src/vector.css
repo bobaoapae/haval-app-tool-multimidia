@@ -623,8 +623,8 @@
 [data-page="look"] .g20-row{background:none;gap:14px;padding:0 6px;transform:none}
 [data-page="look"] .g20-edge,[data-page="look"] b{display:none}
 /* Settings in larger type: a wider column, names to the left and values to the right (owner, 2026-12-28). */
-#g20-menu section:is([data-page="vehicle"],[data-page="look"]) .g20-row{font-size:26px;padding:0 12px}
-#g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:24px}
+#g20-menu section:is([data-page="vehicle"],[data-page="look"]) .g20-row{font-size:23px;padding:0 12px}
+#g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:22px}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row span{flex:none;text-align:left}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row b{text-align:right;white-space:nowrap}
 #g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-chip{margin:0 0 0 14px}
@@ -1131,7 +1131,7 @@
 #g20.map-speed-center.has-lanes .g20-speed{top:248px}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row{
     clip-path:none;background:none;height:43px;margin:0;padding:0 9px;border-bottom:1px solid #c5def637;
-    font-size:22px
+    font-size:21px
 }
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row span{text-align:left}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row b{text-align:right}
