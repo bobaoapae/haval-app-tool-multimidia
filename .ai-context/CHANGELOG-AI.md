@@ -1,3 +1,9 @@
+## 2026-12-28 — Botão OEM do ar: a janela fecha ao sair do app de ar do carro
+
+- A janela de 60 s do botão OEM termina assim que outro app aparece, e o botão de ar da barra volta a abrir o nosso popup. Os 60 s ficam como reserva.
+- A checagem roda fora da thread principal, porque o bloqueio fica preso durante os comandos `pm`.
+- A confirmar no carro: tocar em OEM, sair do app de ar e tocar no botão de ar da barra.
+
 ## 2026-12-28 — VectorGT: dica do fundo na tela de potência
 
 - A dica passa de "segure: fundo" para "segurar alterna o fundo".

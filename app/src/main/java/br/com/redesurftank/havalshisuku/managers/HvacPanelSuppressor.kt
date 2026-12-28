@@ -70,6 +70,7 @@ object HvacPanelSuppressor {
     private var lastNotified: Boolean? = null
 
     /** Elapsed-realtime end of the current OEM window (0 = none). See [openOemWindow]. */
+    @Volatile
     private var oemWindowUntilMs = 0L
 
     private fun oemWindowOpen(): Boolean = SystemClock.elapsedRealtime() < oemWindowUntilMs
@@ -240,22 +241,22 @@ object HvacPanelSuppressor {
     /**
      * A window of [packageName] came up. Ends the OEM window once the driver has left the car's A/C
      * app, so our own A/C popup answers the bar's A/C button again instead of waiting out the
-     * minute. Cheap when no window is open; the `pm` work runs off the caller's (main) thread.
+     * minute. Everything past the first check runs on [worker]: the caller is the main thread, and
+     * this object's lock is held during `pm` calls.
      */
     fun onTopPackageChanged(packageName: String) {
-        synchronized(this) {
-            if (!oemWindowOpen()) return
-            if (packageName == HVAC_PACKAGE) {
-                oemSeenInFront = true
-                return
-            }
-            if (!HvacSuppressionPolicy.leftOemApp(oemSeenInFront, packageName, HVAC_PACKAGE)) return
-            oemWindowUntilMs = 0L
-            oemSeenInFront = false
-            Log.w(TAG, "OEM window closed: the driver moved to $packageName")
-        }
+        if (!oemWindowOpen()) return
         worker.execute {
             synchronized(this) {
+                if (!oemWindowOpen()) return@execute
+                if (packageName == HVAC_PACKAGE) {
+                    oemSeenInFront = true
+                    return@execute
+                }
+                if (!HvacSuppressionPolicy.leftOemApp(oemSeenInFront, packageName, HVAC_PACKAGE)) return@execute
+                oemWindowUntilMs = 0L
+                oemSeenInFront = false
+                Log.w(TAG, "OEM window closed: the driver moved to $packageName")
                 runCatching { apply("oem_window_left") }
                     .onFailure { Log.e(TAG, "Could not close the OEM window", it) }
             }
