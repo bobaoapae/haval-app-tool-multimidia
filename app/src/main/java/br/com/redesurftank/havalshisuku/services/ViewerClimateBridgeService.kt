@@ -12,6 +12,7 @@ import android.os.Messenger
 import android.util.Log
 import br.com.redesurftank.havalshisuku.api.ImpulseApiCallers
 import br.com.redesurftank.havalshisuku.managers.HvacPanelSuppressor
+import br.com.redesurftank.havalshisuku.managers.HvacSuppressionPolicy
 import br.com.redesurftank.havalshisuku.managers.ViewerPresence
 import br.com.redesurftank.havalshisuku.managers.ViewerPresencePolicy
 
@@ -44,6 +45,13 @@ class ViewerClimateBridgeService : Service() {
 
         /** Client -> Impulse: drop it. Normal shutdown; death of [KEY_TOKEN] does the same. */
         const val MSG_RELEASE_CLIMATE_CONTROL = 2
+
+        /**
+         * Client -> Impulse: let the car's own A/C app run for a minute, even under the user's "hide
+         * the A/C screen" option (the viewer's OEM button). `EXTRA_CALLER` required; no token, no
+         * lease change - the client releases its own lease separately.
+         */
+        const val MSG_OPEN_OEM_CLIMATE = 5
 
         /** Binder the client owns. Impulse links to its death and releases the lease when it dies. */
         const val KEY_TOKEN = "token"
@@ -110,6 +118,7 @@ class ViewerClimateBridgeService : Service() {
         when (message.what) {
             MSG_TAKE_CLIMATE_CONTROL -> takeLease(message)
             MSG_RELEASE_CLIMATE_CONTROL -> releaseLease("client_request")
+            MSG_OPEN_OEM_CLIMATE -> openOemWindow(message)
             else -> return false
         }
         return true
@@ -175,6 +184,20 @@ class ViewerClimateBridgeService : Service() {
         unsubscribe?.invoke()
         unsubscribe = HvacPanelSuppressor.addListener { active -> reportState(active) }
         HvacPanelSuppressor.acquire(HOLDER)
+    }
+
+    private fun openOemWindow(message: Message) {
+        val caller = message.data?.getParcelable<PendingIntent>(ImpulseApiCallers.EXTRA_CALLER)
+        val pkg = caller?.creatorPackage
+        if (pkg == null || pkg != ViewerPresence.VIEWER_PACKAGE) {
+            Log.w(TAG, "OEM window refused: caller is '$pkg'")
+            return
+        }
+        if (!ViewerPresence.supports(ViewerPresencePolicy.API_CLIMATE_HANDOFF)) {
+            Log.w(TAG, "OEM window refused: ${ViewerPresence.status()}")
+            return
+        }
+        HvacPanelSuppressor.openOemWindow(HvacSuppressionPolicy.OEM_WINDOW_MS)
     }
 
     private fun releaseLease(reason: String) {

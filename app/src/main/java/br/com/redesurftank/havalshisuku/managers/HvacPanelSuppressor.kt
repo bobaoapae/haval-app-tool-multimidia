@@ -69,6 +69,11 @@ object HvacPanelSuppressor {
     private var waitCheckQueued = false
     private var lastNotified: Boolean? = null
 
+    /** Elapsed-realtime end of the current OEM window (0 = none). See [openOemWindow]. */
+    private var oemWindowUntilMs = 0L
+
+    private fun oemWindowOpen(): Boolean = SystemClock.elapsedRealtime() < oemWindowUntilMs
+
     /** Holders of the lease, by tag ("viewer", [USER_HOLDER]). Held while this is not empty. */
     private val holders = mutableSetOf<String>()
 
@@ -206,7 +211,27 @@ object HvacPanelSuppressor {
     /** True while the OEM app is being held disabled by this object. */
     @Synchronized
     fun isHeld(): Boolean =
-        HvacSuppressionPolicy.heldOff(holders, mainScreenOff)
+        HvacSuppressionPolicy.heldOff(holders, mainScreenOff, oemWindowOpen())
+
+    /**
+     * Lets the car's own A/C app through for [durationMs] whatever holds the lease - the viewer's OEM
+     * button. Without this the user's "hide the A/C screen" option kept the app disabled for good,
+     * so the button had nothing to open. Every holder keeps its place; the suppression resumes by
+     * itself when the window closes.
+     */
+    @Synchronized
+    fun openOemWindow(durationMs: Long) {
+        oemWindowUntilMs = SystemClock.elapsedRealtime() + durationMs
+        Log.w(TAG, "OEM window open for ${durationMs / 1000}s (holders=$holders)")
+        apply("oem_window")
+        worker.schedule({
+            synchronized(this) {
+                if (oemWindowOpen()) return@synchronized // extended meanwhile; its own timer closes it
+                runCatching { apply("oem_window_end") }
+                    .onFailure { Log.e(TAG, "Could not close the OEM window", it) }
+            }
+        }, durationMs + 250L, TimeUnit.MILLISECONDS)
+    }
 
     /** Takes the lease for [holder]. Idempotent per holder. */
     @Synchronized
@@ -252,7 +277,7 @@ object HvacPanelSuppressor {
 
     private fun apply(reason: String) {
         syncUserHolder()
-        val held = HvacSuppressionPolicy.heldOff(holders, mainScreenOff)
+        val held = HvacSuppressionPolicy.heldOff(holders, mainScreenOff, oemWindowOpen())
         heldOff = held
         val action = HvacSuppressionPolicy.decide(held, markerSet())
         when (action) {

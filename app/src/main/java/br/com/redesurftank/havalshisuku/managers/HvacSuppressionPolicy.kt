@@ -40,6 +40,13 @@ object HvacSuppressionPolicy {
         else -> Action.NONE
     }
 
+    /**
+     * How long the car's own A/C app is let through when the driver asks for it from the viewer
+     * (the OEM button in the A/C popup). Long enough to launch it and use it; the suppression then
+     * resumes by itself.
+     */
+    const val OEM_WINDOW_MS = 60_000L
+
     /** How long the user's option waits for something that can show A/C controls. */
     const val REPLACEMENT_WAIT_MS = 60_000L
 
@@ -67,10 +74,15 @@ object HvacSuppressionPolicy {
 
     /**
      * Whether the OEM app is held off. Never while the car's main screen is off: the disable is
-     * persisted, so it would still be there at the next start, before Impulse is up.
+     * persisted, so it would still be there at the next start, before Impulse is up. Never during
+     * an OEM window either: the driver asked for the car's own A/C app, and every holder - the
+     * user's "hide the A/C screen" option included - steps aside until the window closes.
      */
-    fun heldOff(holders: Set<String>, mainScreenOff: Boolean): Boolean =
-        !mainScreenOff && leaseHeld(holders)
+    fun heldOff(
+        holders: Set<String>,
+        mainScreenOff: Boolean,
+        oemWindowOpen: Boolean = false
+    ): Boolean = !mainScreenOff && !oemWindowOpen && leaseHeld(holders)
 
     /**
      * Whether a lease is held, given the holders currently registered. Kept here rather than

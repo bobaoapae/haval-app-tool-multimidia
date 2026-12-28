@@ -115,4 +115,38 @@ class HvacSuppressionPolicyTest {
         val deadline = HvacSuppressionPolicy.waitDeadlineAtStart(2_000_000L)
         assertTrue(HvacSuppressionPolicy.userOptionApplies(true, false, 2_000_000L, deadline))
     }
+
+    // --- the OEM window ----------------------------------------------------
+
+    /** The viewer's OEM button: every holder, the user's option included, steps aside. */
+    @Test
+    fun anOemWindowLetsTheCarsAppThroughWhateverHolds() {
+        val holders = setOf("viewer", "user_hide_screen")
+        assertTrue(HvacSuppressionPolicy.heldOff(holders, mainScreenOff = false))
+        assertFalse(HvacSuppressionPolicy.heldOff(holders, mainScreenOff = false, oemWindowOpen = true))
+        assertEquals(
+            HvacSuppressionPolicy.Action.ENABLE,
+            HvacSuppressionPolicy.decide(
+                HvacSuppressionPolicy.heldOff(holders, false, oemWindowOpen = true), markerSet = true
+            )
+        )
+    }
+
+    /** When the window closes the same holders suppress again, and the marker says to disable. */
+    @Test
+    fun theSuppressionResumesWhenTheWindowCloses() {
+        val holders = setOf("user_hide_screen")
+        assertEquals(
+            HvacSuppressionPolicy.Action.DISABLE,
+            HvacSuppressionPolicy.decide(
+                HvacSuppressionPolicy.heldOff(holders, false, oemWindowOpen = false), markerSet = false
+            )
+        )
+    }
+
+    @Test
+    fun aWindowWithNoHoldersChangesNothing() {
+        assertFalse(HvacSuppressionPolicy.heldOff(emptySet(), false, oemWindowOpen = true))
+        assertTrue(HvacSuppressionPolicy.OEM_WINDOW_MS in 30_000L..120_000L)
+    }
 }
