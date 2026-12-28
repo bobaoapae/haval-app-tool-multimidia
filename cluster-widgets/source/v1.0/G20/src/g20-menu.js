@@ -78,7 +78,7 @@
             var pageIds = pages.map(function (page) { return page.id; });
             pageIndex = pageIds.indexOf(memory.read("vectorGTPage", pageIds));
             trip = memory.read("vectorGTTrip", ["A", "B"]);
-            clearPower = memory.read("vectorGTPowerBackground", ["Visível", "Oculto"]) === "Oculto";
+            clearPower = memory.read("vectorGTPowerBackground", ["Oculto", "Visível"]) === "Oculto";
         }
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
         var picker = speedView && window.VectorPicker(root);

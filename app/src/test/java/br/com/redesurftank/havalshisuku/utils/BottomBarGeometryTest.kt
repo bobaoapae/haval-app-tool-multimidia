@@ -146,7 +146,7 @@ class BottomBarGeometryTest {
 
     @Test
     fun factoryScreensKeepTheFullDisplayUntilTheUserCorrectsThem() {
-        for (pkg in listOf("settings", "vehiclecenter", "energyassistant")) {
+        for (pkg in listOf("settings", "vehiclecenter", "energyassistant", "hvac")) {
             assertEquals(true, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg"))
             assertEquals(false, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg", 5))
         }

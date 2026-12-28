@@ -680,6 +680,14 @@
 #g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="power"] footer{bottom:116px}
 #g20.power-clear:not(.is-projecting):not(.lateral):not(.has-route):not(.has-lanes) #g20-menu[data-view="power"] footer{bottom:262px}
 #g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="graph"] footer{visibility:hidden}
+/* With a turn card up, the readings go right under it, closer together to fit between the car's icons (owner, 2026-12-28). */
+#g20.power-clear.has-route:not(.is-projecting,.lateral) #g20-menu section[data-page="power"]{margin-top:-84px}
+#g20.power-clear.has-lanes:not(.is-projecting,.lateral) #g20-menu section[data-page="power"]{margin-top:-78px}
+#g20.power-clear:is(.has-route,.has-lanes):not(.is-projecting,.lateral) .power-facets{transform:scale(.52)}
+#g20.power-clear:is(.has-route,.has-lanes):not(.is-projecting,.lateral) #g20-menu:not(.is-engine-off) .g20-metric-rpm{transform:translateX(-89px)}
+#g20.power-clear:is(.has-route,.has-lanes):not(.is-projecting,.lateral) #g20-menu:not(.is-engine-off) .g20-metric-kw{transform:translateX(95px)}
+#g20.power-clear:is(.has-route,.has-lanes):not(.is-projecting,.lateral) #g20-menu[data-view="power"] footer{bottom:205px}
+#g20.power-clear.has-lanes:not(.is-projecting,.lateral) #g20-menu[data-view="power"] footer{bottom:195px}
 .speed-clear #speed-hint{top:calc(385px + var(--route-gap,0px))}
 .speed-clear.has-route{--route-gap:14px}
 .speed-clear.has-lanes{--route-gap:48px}

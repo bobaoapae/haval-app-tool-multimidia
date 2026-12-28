@@ -65,7 +65,12 @@ object BottomBarGeometry {
      * the sheet 64 px right and 30 px down and cuts it at the window's edge (car, 2026-12-22).
      */
     private val FACTORY_SHEETS =
-            setOf("com.beantechs.settings", "com.beantechs.vehiclecenter", "com.beantechs.energyassistant")
+            setOf(
+                    "com.beantechs.settings",
+                    "com.beantechs.vehiclecenter",
+                    "com.beantechs.energyassistant",
+                    "com.beantechs.hvac"
+            )
 
     /**
      * The factory app list drops the names under its icons when its window gets shorter. Ending it 15 px

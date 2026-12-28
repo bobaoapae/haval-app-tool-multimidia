@@ -1,3 +1,11 @@
+# 28/12/2026: VectorGT 1.0.1 (Potência transparente e mais alta com rota) e ar do carro sem deslocamento
+
+- VectorGT: a tela Potência abre com o fundo transparente por padrão; quem já escolheu "Visível" continua com ele. Com o cartão de rota, faixas ou radar, as leituras sobem para logo abaixo do cartão e ficam mais próximas, entre os ícones do carro. A tela Velocidade já tinha como padrão a velocidade no centro/topo com fundo transparente.
+- Barra inferior: a janela do app de ar do carro (`com.beantechs.hvac`) não é mais redimensionada, como já era com Configurações, Veículo e Energia. O redimensionamento move a folha 64 px para a direita e 30 px para baixo.
+- Impulse Home 257ae02: o popup do ar volta a abrir assim que se sai do app de ar do carro (confirmado pelo dono).
+- Mapa do Android Auto ausente em 28/12: na partida das 10:19 o serviço modificado foi montado tarde (`aa_early_mount beforeBoot=false result=2`) e ficou o serviço original. Volta ao desligar e ligar o carro. Ocorreu em 2 de 12 partidas registradas; causa da demora a confirmar.
+- Testes: 1377, com as mesmas 11 falhas deste PC; 46 cenários dos temas; telas conferidas no simulador com rota, faixas e radar.
+
 # 2026-12-28 — Botão OEM do ar: a janela fecha ao sair do app de ar do carro
 
 - A janela de 60 s do botão OEM termina assim que outro app aparece, e o botão de ar da barra volta a abrir o nosso popup. Os 60 s ficam como reserva.
