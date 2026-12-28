@@ -32,10 +32,10 @@
 #g20-tbt .dashboard-tbt-street{left:168px;top:36px;width:386px;font-size:26px;line-height:42px;color:white}
 #g20-tbt .dashboard-tbt-remaining{
     left:168px;top:85px;width:386px;height:38px;flex-flow:row;align-items:center;
-    font-size:22px;line-height:32px;color:#f0f6fc
+    font-size:27px;line-height:36px;color:#f0f6fc
 }
-#g20-tbt .dashboard-tbt-metric{order:0;margin:0 18px 0 0;align-items:center}
-#g20-tbt .dashboard-tbt-metric svg{width:24px;height:24px;margin-right:7px;color:var(--route-accent)}
+#g20-tbt .dashboard-tbt-metric{order:0;margin:0 14px 0 0;align-items:center}
+#g20-tbt .dashboard-tbt-metric svg{width:26px;height:26px;margin-right:6px;color:var(--route-accent)}
 #g20-tbt .is-arrival::before{content:none}
 #g20-tbt .dashboard-tbt-metric[style*="hidden"],#g20-tbt .no-duration .is-eta{display:none}
 #g20-tbt .is-text-only .dashboard-tbt-distance{left:12px;top:62px}

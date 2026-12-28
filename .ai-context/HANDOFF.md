@@ -1,3 +1,11 @@
+# 2026-12-28 — VectorGT 1.0.2: marcha com a velocidade à esquerda, unidades no gráfico, letras maiores
+
+- Velocidade à esquerda: o lado direito mostra o mesmo da Potência (marcha; % em Sport; consumo em Eco), só no layout Normal.
+- Gráfico de potência: "kW" pequeno ao lado de MAX, MIN e AVG. No de consumo, "kWh/100 km" não cabe em cada linha e aparece uma vez, sob "Trip".
+- Cartão de navegação: distância, tempo e chegada de 22 para 27 px; rotas longas reduzem só o necessário (mínimo 20) para não cortar a chegada.
+- Configurações: 20 para 26 px, coluna mais larga, nomes à esquerda e valores à direita; ao lado do mapa, 22 px.
+- Validação: build, 46 cenários e navegador (Normal, Lateral, mapa, rotas longas, linhas sem sobreposição). O menu compartilhado (`G20/src/g20-menu.js`) mudou; o pacote do G20 não foi refeito.
+
 # 2026-12-28 — VectorGT 1.0.1: ajustes do teste no carro
 
 - Potência com o fundo oculto: rpm, %, kW e facetas sobem para cima dos ícones do carro; o gráfico também sobe. Com rota ativa, ficam abaixo do cartão de navegação, como antes.

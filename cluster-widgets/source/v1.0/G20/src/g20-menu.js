@@ -169,7 +169,7 @@
                 + '<path class="route" d="M7 27H20.5A4.6 4.6 0 0 0 20.5 17.8H12A4.6 4.6 0 0 1 12 8.6H12.5"/><circle cx="6" cy="27" r="4"/>'
                 + '<path class="pin" fill-rule="evenodd" d="M23 1.5A7 7 0 0 0 16 8.5C16 13 20 16.4 23 21C26 16.4 30 13 30 8.5A7 7 0 0 0 23 1.5ZM23 5.7A2.8 2.8 0 1 1 22.99 5.7Z"/></svg>Trip</b>'
                 + [["high", "MAX"], ["low", "MIN"], ["mean", "AVG"]].map(function (stat) {
-                    return '<span>' + stat[1] + '<i data-g20="journey-' + stat[0] + '">--</i></span>';
+                    return '<span>' + stat[1] + '<i data-g20="journey-' + stat[0] + '">--</i><small>kW</small></span>';
                 }).join("") + '</div>' : "",
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
             '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',

@@ -624,6 +624,15 @@
 .g20-row.is-off{opacity:.35}
 [data-page="look"] .g20-row{background:none;gap:14px;padding:0 6px;transform:none}
 [data-page="look"] .g20-edge,[data-page="look"] b{display:none}
+/* Settings in larger type: a wider column, names to the left and values to the right (owner, 2026-12-28). */
+#g20-menu section:is([data-page="vehicle"],[data-page="look"]) .g20-row{font-size:26px;padding:0 12px}
+#g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:24px}
+#g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row span{flex:none;text-align:left}
+#g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-row b{text-align:right;white-space:nowrap}
+#g20:not(.is-projecting) #g20-menu [data-page="vehicle"] .g20-chip{margin:0 0 0 14px}
+#g20:not(.is-projecting):not(.lateral) #g20-menu section:is([data-page="vehicle"],[data-page="look"]){left:-45px;width:370px}
+#g20.lateral:not(.is-projecting) #g20-menu section:is([data-page="vehicle"],[data-page="look"]){left:-60px;width:340px}
+#g20.is-projecting #g20-menu[data-view="vehicle"] [data-page="vehicle"] .g20-chip ~ b{font-size:20px}
 [data-page="look"] .g20-row span{flex:1;text-align:left;color:#c3cfda;white-space:nowrap}
 .g20-swatch,.g20-chip{background:url("../option-chips.webp") no-repeat;flex:none}
 [data-page="look"] .g20-swatch{
@@ -638,10 +647,11 @@
 .g20-chip[hidden]{display:none}
 /* The group title takes 25 px: keep the fifth row clear of the hint. */
 #g20:not(.is-projecting):not(.has-lanes) #g20-menu [data-page="vehicle"] .g20-row{height:46px}
-#g20.is-projecting .g20-chip{zoom:.8;transform:translateX(calc((var(--settings-offset,0px) - var(--chip-back,36px)) / .8))}
-#g20.is-projecting .g20-chip[data-g20="chip-speedBars"]{--chip-back:8px}   /* a longer name than the others */
+#g20.is-projecting .g20-chip{zoom:.8;transform:translateX(calc((var(--settings-offset,0px) - var(--chip-back,27px)) / .8))}
+#g20.is-projecting .g20-chip[data-g20="chip-speedBars"]{--chip-back:3px}   /* a longer name than the others */
 #g20.is-projecting .g20-row:last-child{--chip-back:6px}
-#g20.is-projecting .g20-row:last-child .g20-chip{width:38px}
+#g20.is-projecting .g20-row .g20-chip{width:36px}   /* the names are longer in the larger type */
+#g20.is-projecting .g20-row .g20-chip[data-g20="chip-speedBars"]{width:27px}
 
 /* Lane guidance lives below the rim. Keep the centre heading below it. */
 .has-lanes:not(.is-projecting) .g20-menu-head{position:relative;top:40px}
@@ -798,7 +808,7 @@
 /* Recessed warm glass behind the scale. Keep the map and factory windows clear. */
 /* The scale-side pane is common to every page. Only Speed unfolds the rear pane. */
 .is-projecting .gold-trim,.card-native .blade-stack,.lateral .blade-stack,
-.speed-view #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
+.speed-view:not(.speed-left) #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
 .is-projecting:not([data-sweep="open"]) .blade-stack{display:none}
 .second-glass{visibility:hidden}
 .second-glass .sliding-pane{transform:translateX(-225px);opacity:0}
@@ -893,8 +903,9 @@
 #g20.speed-view:not(.lateral):not(.speed-left):not(.speed-clear) .g20-speed{
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px
 }
-#g20.speed-view #g20-gear,#g20.lateral #g20-gear{transform:translate(-11px,-155px) scale(.36,.41)}
-#g20.speed-view #drive-reading,#g20.lateral #drive-reading{display:none}
+/* With the speed on the left, the right side reads as on Potência: gear, Sport percent or Eco draw. */
+#g20.speed-view:not(.speed-left) #g20-gear,#g20.lateral #g20-gear{transform:translate(-11px,-155px) scale(.36,.41)}
+#g20.speed-view:not(.speed-left) #drive-reading,#g20.lateral #drive-reading{display:none}
 #g20 .g20-odometer,#g20 .g20-odometer em,
 #g20.no-odometer #g20-clock{color:#211506;text-shadow:none}
 #g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) #ev-hint .ev-leaf{color:#006734}
@@ -1122,7 +1133,7 @@
 #g20.map-speed-center.has-lanes .g20-speed{top:248px}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row{
     clip-path:none;background:none;height:43px;margin:0;padding:0 9px;border-bottom:1px solid #c5def637;
-    font-size:20px
+    font-size:22px
 }
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row span{text-align:left}
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row b{text-align:right}
@@ -1261,7 +1272,13 @@
 .graph-stats b svg{width:36px;height:36px;margin-right:9px;fill:var(--g20-light)}
 .graph-stats .route{fill:none;stroke:#d5e5f3;stroke-width:3;stroke-linecap:round}
 .graph-stats span{font-size:22px;letter-spacing:.5px;color:#d5e5f3}
-.graph-stats i{font:40px/44px VectorDigits,Vector,sans-serif;letter-spacing:0;color:#fff}
+.graph-stats i{flex:1;text-align:right;font:38px/44px VectorDigits,Vector,sans-serif;letter-spacing:0;color:#fff}
+.graph-stats small{margin-left:5px;padding-top:9px;font-size:18px;line-height:14px;letter-spacing:0;color:#d5e5f3}
+/* kWh/100 km is too long for each line: once, under the title. */
+#g20-menu[data-graph="consumption"] .graph-stats small{display:none}
+#g20-menu[data-graph="consumption"] .graph-stats::after{
+    content:"kWh/100 km";position:absolute;top:19px;left:74px;width:128px;text-align:center;font-size:17px;line-height:20px;white-space:nowrap;color:#d5e5f3
+}
 .graph-stats>:nth-child(1){top:0;left:84px;width:128px}
 .graph-stats>:nth-child(2){top:62px;left:52px;width:154px}
 .graph-stats>:nth-child(3){top:117px;left:17px;width:164px}

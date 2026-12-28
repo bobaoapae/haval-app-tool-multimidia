@@ -27,6 +27,7 @@
         var card = create(), node = card.element;
         var glyph = node.querySelector(".dashboard-tbt-glyph");
         var maneuver = node.querySelector(".dashboard-tbt-maneuver");
+        var remaining = node.querySelector(".dashboard-tbt-remaining");
         var turn = "", artwork = "";
         var icons = {
             dist: "M7 5H15Q21 5 21 11T15 17H9 M7 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
@@ -65,6 +66,9 @@
                     if (Number(directions.remaining_m) < 100000 && dist.textContent.indexOf(".") >= 0) {
                         dist.textContent = dist.textContent.replace(".", ",");
                     }
+                    // 27 px, and only as much smaller as a long trip needs: 386 px hold the three icons and 524 px / size characters.
+                    var length = (dist.textContent + (timed ? time.textContent : "") + arrival.textContent).length;
+                    remaining.style.fontSize = Math.max(20, Math.min(27, Math.floor(524 / Math.max(1, length)))) + "px";
                     window.VectorContent.summary(dist.textContent, timed ? time.textContent : "", arrival.textContent);
                 }
                 draw();
