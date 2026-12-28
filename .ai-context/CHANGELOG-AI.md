@@ -1,4 +1,4 @@
-## 28/12/2026: VectorGT 1.0.1 (Potência transparente e mais alta com rota) e ar do carro sem deslocamento
+## 28/12/2026: VectorGT 1.0.0 (Potência transparente e mais alta com rota) e ar do carro sem deslocamento
 
 - VectorGT: a tela Potência abre com o fundo transparente por padrão; quem já escolheu "Visível" continua com ele. Com o cartão de rota, faixas ou radar, as leituras sobem para logo abaixo do cartão e ficam mais próximas, entre os ícones do carro. A tela Velocidade já tinha como padrão a velocidade no centro/topo com fundo transparente.
 - Barra inferior: a janela do app de ar do carro (`com.beantechs.hvac`) não é mais redimensionada, como já era com Configurações, Veículo e Energia. O redimensionamento move a folha 64 px para a direita e 30 px para baixo.
