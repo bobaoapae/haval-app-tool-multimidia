@@ -518,7 +518,7 @@
             if (current === "ac") {
                 return signedGraph ? "" : "Segure OK: Auto · ↩: Recircular";
             }
-            if (current === "power") return "OK: gráfico" + (signedGraph && !root.classList.contains("is-projecting") ? " · segure: fundo" : "");
+            if (current === "power") return "OK: gráfico" + (signedGraph && !root.classList.contains("is-projecting") ? " · segurar alterna o fundo" : "");
             if (current === "graph") return "↑↓: " + (graph === "power" ? (signedGraph ? "consumo" : "velocidade") : "potência") + " · ↩";
             if (current === "trip") return "OK: " + (trip === "A" ? tripTitle("B") : tripTitle("A") + " · segure: zerar");
             if (current === "navigation" && navigation) return navigation.hint();

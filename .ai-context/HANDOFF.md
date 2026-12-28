@@ -1,3 +1,7 @@
+# 2026-12-28 — VectorGT: dica do fundo na tela de potência
+
+- A dica passa de "segure: fundo" para "segurar alterna o fundo".
+
 # 2026-12-28 — ApexGT: recirculação corrigida; Telas mostra "Legado"
 
 - ApexGT 1.0.24: `car.hvac.cycle_mode` 0 aparece como RECIRC. (aceso) e 1 como EXTERNO. Estava invertido. O comando não mudou.
