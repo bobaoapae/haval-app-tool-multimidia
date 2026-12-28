@@ -148,7 +148,7 @@
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
     function halo(id, small) {
         // Wide to narrow: the light falls off softly without a filter. It stops short of the scale's numbers (owner, 2026-12-26).
-        return (small ? [[32, .09], [14, .21]] : [[34, .08], [26, .1], [18, .15], [10, .26], [4, .4]]).map(function (ring) {
+        return (small ? [[34, .06], [28, .07], [22, .09], [16, .13], [11, .18], [6, .28], [2, .4]] : [[34, .08], [26, .1], [18, .15], [10, .26], [4, .4]]).map(function (ring) {
             return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="' + ring[0] + '" opacity="' + ring[1] + '"/>';
         }).join('');
     }

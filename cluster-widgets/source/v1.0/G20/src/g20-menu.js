@@ -453,7 +453,7 @@
             fanBars.forEach(function (bar, index) { bar.classList.toggle("is-on", state.acPower === 1 && state.acFan !== null && index < state.acFan); });
             acBlocks.forEach(function (block) { block.classList.toggle("is-focused", block.getAttribute("data-focus") === acFocus); });
             el["ac-auto"].classList.toggle("is-on", state.acAuto === 1);
-            el["ac-recycle"].classList.toggle("is-on", state.acRecycle === 1);
+            el["ac-recycle"].classList.toggle("is-on", state.acRecycle === 0);   // the car: 0 recirculates, 1 is outside air
         }
 
         function tripTitle(which) {

@@ -658,8 +658,13 @@
 #g20:is(.speed-clear,.speed-left,.power-clear) .vector-wall{visibility:hidden}
 /* Clear of the car's own icons, which show with the background hidden. */
 #g20.power-clear:not(.is-projecting) #g20-menu section[data-page="power"]{margin-top:26px}
+/* The readings above the car's icons, the facets between them. A turn card needs that place, so they stay below it. */
+#g20.power-clear:not(.is-projecting,.lateral,.has-route,.has-lanes) #g20-menu section[data-page="power"]{margin-top:-142px}
+#g20.power-clear:not(.is-projecting,.lateral,.has-route,.has-lanes) .power-facets{transform:scale(.52)}
+#g20.power-clear:not(.is-projecting,.lateral,.has-route,.has-lanes) #g20-menu[data-view="graph"] :is(.g20-menu-head,section[data-page="graph"]){margin-top:-66px}
 /* The hint between the readings and the car, not on it. */
 #g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="power"] footer{bottom:116px}
+#g20.power-clear:not(.is-projecting):not(.lateral):not(.has-route):not(.has-lanes) #g20-menu[data-view="power"] footer{bottom:262px}
 #g20.power-clear:not(.is-projecting):not(.lateral) #g20-menu[data-view="graph"] footer{visibility:hidden}
 .speed-clear #speed-hint{top:calc(385px + var(--route-gap,0px))}
 .speed-clear.has-route{--route-gap:14px}
@@ -770,9 +775,8 @@
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
 #g20[data-look="SPORT"] #vector-power{text-shadow:0 1px 4px #000,0 0 8px #000}
-/* Silver levels and graphite glass: the colour is left to the bars and the dials' fill. */
-#g20:is([data-look="SPORT"],[data-look="ECO"]) .side-gauge{color:#c9d3de}
-#g20:is([data-look="SPORT"],[data-look="ECO"]) .level{fill:#c9d3de}
+/* Graphite glass: the colour is left to the bars and the dials' fill. The levels keep their usual
+ * blue and green (owner, 2026-12-28). */
 #g20:is([data-look="SPORT"],[data-look="ECO"]) .meter{fill:#191c21}
 #g20:is([data-look="SPORT"],[data-look="ECO"]) #glass stop{stop-color:#121519}
 #g20:is([data-look="SPORT"],[data-look="ECO"]) #glass stop:nth-child(even){stop-color:#2b3037}
